@@ -33,7 +33,8 @@ export default function OngletAnomalies({ anomalies, enAttente, detective }) {
 
           <div className="intro-anomalies">
             <p>
-              Les <strong>doublons</strong> d’abord (leur correction est certaine), puis par impact sur le résultat.
+              Les anomalies <strong>certaines</strong> d’abord (doublons en tête, puis par impact sur le résultat). Les{' '}
+              <strong>soupçons</strong> ne proposent jamais de correction : seulement « laisser à vérifier ».
             </p>
             <button className="lien" onClick={() => detective.setOnglet('comparaison')}>
               Voir l’effet de toutes les corrections →

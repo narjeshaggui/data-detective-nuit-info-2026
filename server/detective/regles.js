@@ -17,6 +17,7 @@ export function construireRegles(config) {
     const cles = config.doublon.map(ident);
     regles.push({
       type: 'doublon',
+      gravite: 'certaine',
       regle: `Une même mesure (${config.doublon.join(', ')} identiques) ne doit être comptée qu’une seule fois.`,
       sql: `SELECT MIN(${ID}) AS original, ARRAY_AGG(${ID} ORDER BY ${ID}) AS ids
 FROM ${T}
@@ -37,6 +38,7 @@ HAVING COUNT(*) > 1`,
     const cols = config.obligatoires.map(ident);
     regles.push({
       type: 'manquante',
+      gravite: 'certaine',
       regle: `Une mesure doit avoir : ${config.obligatoires.join(', ')}.`,
       sql: `SELECT ${ID} AS id,
        ARRAY_REMOVE(ARRAY[${cols.map((c) => `CASE WHEN ${c} IS NULL THEN '${c}' END`).join(', ')}], NULL) AS manquants
@@ -73,6 +75,7 @@ WHERE ${ACTIVES}
     ];
     regles.push({
       type: 'incoherente',
+      gravite: 'certaine',
       regle: `Une valeur doit être possible : ${textes.join(', ')}.`,
       sql: `SELECT ${ID} AS id,
        ARRAY_REMOVE(ARRAY[

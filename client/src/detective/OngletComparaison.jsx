@@ -2,7 +2,10 @@ import { ecart, nombre } from './format.js';
 
 // Étape 3 : le résultat actuel face au résultat estimé si toutes les corrections étaient acceptées.
 export default function OngletComparaison({ controle, groupe }) {
-  const { avant, apres, anomalies, libelles } = controle;
+  const { avant, apres, libelles } = controle;
+  // Seules les anomalies certaines proposent une correction ; un soupçon ne change jamais le résultat
+  const anomalies = controle.anomalies.filter((a) => a.gravite !== 'suspecte');
+  const soupcons = controle.anomalies.length - anomalies.length;
   const parGroupeApres = new Map(apres.map((l) => [l.groupe, l]));
 
   if (anomalies.length === 0) {
@@ -12,7 +15,10 @@ export default function OngletComparaison({ controle, groupe }) {
           ✓
         </span>
         <p className="vide-titre">Rien à comparer</p>
-        <p className="legende">Aucune correction n’est proposée : le résultat actuel est déjà le résultat vérifié.</p>
+        <p className="legende">
+          Aucune correction n’est proposée : le résultat actuel est le résultat vérifié
+          {soupcons > 0 && ` (les soupçons ne proposent pas de correction)`}.
+        </p>
       </div>
     );
   }

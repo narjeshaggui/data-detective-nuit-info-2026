@@ -20,6 +20,10 @@ import { ident } from './sql.js';
 
 const TYPES = ['doublon', 'manquante', 'incoherente'];
 const ORDRE_TYPES = { doublon: 0, manquante: 1, incoherente: 2 };
+// certaine : la correction est objectivement juste (on peut l'accepter)
+// suspecte : simple soupçon — jamais de correction proposée, seulement « laisser à vérifier »
+const ORDRE_GRAVITE = { certaine: 0, suspecte: 1 };
+const estCertaine = (a) => a.gravite === 'certaine';
 
 export function creerDetective({ pool, config }) {
   const router = express.Router();
@@ -57,7 +61,17 @@ export function creerDetective({ pool, config }) {
         const { rows } = await pool.query(r.sql);
         return r.versAnomalies(rows).map((a) => {
           const m = parId.get(a.mesure_id);
-          return { ...a, cle: `${r.type}-${a.mesure_id}`, type: r.type, regle: r.regle, sql: r.sql, groupe: m?.groupe, statut: m?.statut, origine: m?.origine };
+          return {
+            ...a,
+            cle: `${r.type}-${a.mesure_id}`,
+            type: r.type,
+            gravite: r.gravite ?? 'certaine',
+            regle: r.regle,
+            sql: r.sql,
+            groupe: m?.groupe,
+            statut: m?.statut,
+            origine: m?.origine,
+          };
         });
       }),
     );
@@ -81,7 +95,9 @@ export function creerDetective({ pool, config }) {
   }
 
   const ampleur = (a) =>
-    Math.abs((a.impact.avant?.valeur ?? 0) - (a.impact.apres?.valeur ?? 0)) + (a.impact.ordre_change ? 1000 : 0);
+    a.impact
+      ? Math.abs((a.impact.avant?.valeur ?? 0) - (a.impact.apres?.valeur ?? 0)) + (a.impact.ordre_change ? 1000 : 0)
+      : 0;
 
   const fr = (n) => n.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const texteLigne = (groupe, l) =>
@@ -95,14 +111,20 @@ export function creerDetective({ pool, config }) {
     const { aTraiter, enAttente } = await detecter(mesures);
     const avant = await calculer([]);
 
+    // L'avant / après n'est calculé que pour les anomalies certaines : un soupçon ne corrige rien
     const anomalies = [];
     for (const a of aTraiter) {
-      anomalies.push({ ...a, impact: impact(a.groupe, avant, await calculer([a.mesure_id])) });
+      anomalies.push({ ...a, impact: estCertaine(a) ? impact(a.groupe, avant, await calculer([a.mesure_id])) : null });
     }
-    // Les doublons d'abord (leur correction est certaine), puis par impact
-    anomalies.sort((x, y) => ORDRE_TYPES[x.type] - ORDRE_TYPES[y.type] || ampleur(y) - ampleur(x));
+    // Les certaines d'abord, les doublons en tête, puis par impact ; les soupçons à la fin
+    anomalies.sort(
+      (x, y) =>
+        ORDRE_GRAVITE[x.gravite] - ORDRE_GRAVITE[y.gravite] ||
+        (ORDRE_TYPES[x.type] ?? 9) - (ORDRE_TYPES[y.type] ?? 9) ||
+        ampleur(y) - ampleur(x),
+    );
 
-    const apres = await calculer([...new Set(aTraiter.map((a) => a.mesure_id))]);
+    const apres = await calculer([...new Set(aTraiter.filter(estCertaine).map((a) => a.mesure_id))]);
 
     const { rows: motifs } = await pool.query(
       `SELECT DISTINCT ON (mesure_id) mesure_id, motif, utilisateur
@@ -147,8 +169,13 @@ export function creerDetective({ pool, config }) {
     const { aTraiter } = await detecter(mesures);
     const anomalie = aTraiter.find((a) => a.type === type && a.mesure_id === Number(mesure_id));
     if (!anomalie) return res.status(409).json({ erreur: "Cette anomalie n'existe plus ou a déjà été traitée." });
+    if (!estCertaine(anomalie) && decision === 'acceptee') {
+      return res.status(400).json({ erreur: 'Un soupçon ne peut pas être corrigé automatiquement : laissez-le à vérifier.' });
+    }
 
-    const effet = impact(anomalie.groupe, await calculer([]), await calculer([anomalie.mesure_id]));
+    // Un soupçon ne change rien au résultat : « après » = « avant »
+    const actuel = await calculer([]);
+    const effet = impact(anomalie.groupe, actuel, estCertaine(anomalie) ? await calculer([anomalie.mesure_id]) : actuel);
 
     const client = await pool.connect();
     try {
