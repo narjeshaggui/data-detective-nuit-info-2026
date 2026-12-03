@@ -44,13 +44,14 @@ server/
 ├── detective.config.js    configuration du module pour cette table (seul fichier à adapter)
 └── detective/             le module, indépendant de l'application
     ├── index.js           routes /api/detective/...
-    ├── regles.js          les 3 règles (doublon, manquante, impossible) → SQL
-    ├── journal.js         chaîne d'empreintes SHA-256 de l'historique
+    ├── regles.js          3 règles certaines (doublon, manquante, impossible) + 1 suspecte (doublon probable) → SQL
+    ├── journal.js         historique signé HMAC-SHA256 + empreinte des données
     └── sql.js             validation des noms de colonnes
+test/detective.test.js     4 tests (npm test) dans un schéma PostgreSQL dédié
 
 client/src/
 ├── App.jsx, components/   l'application (en-tête, classement)
-└── detective/             le module : bouton, panneau, onglets, badge, outils de démo
+└── detective/             le module : bouton, panneau, onglets, badge, limites, outils de démo
 
 db/
 ├── setup.sql              crée la base de démonstration
@@ -72,7 +73,7 @@ db/
 | Exigence | Dans l'application |
 |---|---|
 | Consulter les données sources ou la règle de calcul | Onglet **Preuve** : règle, calcul complet `(78 + 60 + 52 + 58) = 248 ÷ 4 = 62,0`, requête SQL réellement exécutée, données sources |
-| Rejouer une incohérence et comparer avant / après | **Injecter une anomalie** (en-tête), puis onglets **Anomalies** et **Avant / après** |
+| Rejouer une incohérence et comparer avant / après | **Injecter une anomalie** ou **Essayez vous-même** (en-tête), puis onglets **Anomalies** et **Avant / après** (valeur, rang et nombre de mesures) |
 | Accepter la correction ou laisser à vérifier, choix et motif consultables | Boutons sur chaque anomalie (nom + motif obligatoires), onglet **Historique** |
 
 ## Principes
@@ -85,7 +86,9 @@ db/
 - **Historique « tamper-evident »** : chaque décision est signée en HMAC-SHA256 avec `JOURNAL_SECRET` (dans `.env`, jamais dans la base) et contient la signature de la précédente, un numéro de séquence unique et l'empreinte SHA-256 des données au moment de la décision. Une modification, suppression ou insertion faite après coup dans la base est **détectée** par « Vérifier l'historique ». L'accès à la base seul ne suffit pas pour recalculer des signatures valides. Elle n'est pas *empêchée* : quelqu'un qui a le secret ET la base pourrait tout refaire.
 - **Pas de fourche dans la chaîne** : chaque décision est écrite dans une transaction qui prend `pg_advisory_xact_lock` ; deux clics simultanés donnent une seule décision.
 - **Détection par règles explicites, sans IA** : un outil sur la confiance doit être prévisible.
-- **Honnêteté** : l'onglet Preuve liste ce que le contrôle ne peut pas détecter.
+- **Deux niveaux de gravité** : une anomalie *certaine* (doublon exact, donnée manquante, valeur impossible) propose une correction ; un *soupçon* (doublon probable, à 1 point près) ne propose jamais de correction, seulement « laisser à vérifier », et ne change jamais le classement.
+- **Honnêteté** : jamais « fiable » ; on affiche « Aucune anomalie détectée (N règles) » et un bloc « Limites du contrôle » (onglet Anomalies) dit ce que les règles ne voient pas.
+- **Fragilité visible** : chaque moyenne indique « basé sur N mesures », et l'avant / après montre le changement (ex. 5 → 4).
 
 ## Scénario de démo (2 minutes)
 
@@ -93,7 +96,7 @@ Avant de commencer : **Réinitialiser** (pastille « Mode démo »). L'état de 
 (13 mesures, aucune décision ; la mesure injectée porte toujours le n°14).
 
 1. **(10 s)** Le classement : Mer Noire 1ère (63,0), Méditerranée 2e (62,0). « Voici ce que l'application dit à l'utilisateur. »
-2. **(10 s)** **Vérifier ce résultat** → « Aucune anomalie détectée (3 règles) ». « Ce n'est pas une garantie : les limites du contrôle sont affichées. »
+2. **(10 s)** **Vérifier ce résultat** → « Aucune anomalie détectée (4 règles) ». « Ce n'est pas une garantie : les limites du contrôle sont affichées. »
 3. **(20 s)** Onglet **Preuve** : le calcul `(78 + 60 + 52 + 58) = 248 ÷ 4 = 62,0`, les données sources, la requête exécutée.
 4. **(15 s)** **Mode démo → Un doublon → Injecter une anomalie**. La Méditerranée passe 1ère avec 65,2 : le classement change.
 5. **(20 s)** Onglets **Anomalies** et **Avant / après** : « Mesure #14 : doublon de la mesure #1 ». Actuel 65,2 (rang 1) → corrigé 62,0 (rang 2).
@@ -103,7 +106,7 @@ Avant de commencer : **Réinitialiser** (pastille « Mode démo »). L'état de 
 
 Si le jury demande « essayez un autre cas » : **Une valeur manquante** ou **Une valeur impossible**, puis **Injecter une anomalie**.
 Ou mieux, laisser le jury saisir lui-même : **Mode démo → Essayez vous-même** (mer, date, niveau). Exemples :
-Méditerranée / 2026-11-10 / 78 → doublon ; niveau vide → donnée manquante ; 250 → valeur impossible ;
+Méditerranée / 2026-11-10 / 78 → doublon ; 79 → doublon probable (soupçon : pas de bouton « Accepter ») ; niveau vide → donnée manquante ; 250 → valeur impossible ;
 une date future → valeur impossible ; une valeur normale → aucune anomalie.
 
 Le mode démo n'existe que si `DEMO_MODE=true` dans `server/.env` (sinon les routes `/api/detective/demo/*`
@@ -115,6 +118,8 @@ actif dans l'application réelle.
 
 ### Réponses préparées
 
-- **Pourquoi cette règle ?** Les trois types de problèmes nommés par le défi : doublon, donnée manquante, valeur impossible. Les bornes viennent de la définition des données (indice 0–100, coordonnées GPS).
+- **Pourquoi ces règles ?** Les trois types de problèmes nommés par le défi : doublon, donnée manquante, valeur impossible. Les bornes viennent de la définition des données (indice 0–100, coordonnées GPS). Le doublon probable n'est qu'un soupçon : il ne corrige jamais rien.
+- **Votre historique, on peut le falsifier ?** On peut modifier la base, mais pas recalculer les signatures sans la clé du serveur : la falsification est détectée (démo, étape 8). Détectée, pas empêchée.
+- **Vos « 3 règles », ça prouve que les données sont justes ?** Non, et l'application le dit : voir « Limites du contrôle ».
 - **Et si la valeur est légitime ?** C'est le rôle de « Laisser à vérifier » : rien n'est modifié, la décision et le motif sont tracés.
 - **Peut-il contrôler d'autres résultats ?** Oui : le module est configurable (`detective.config.js`) et les règles s'appliquent à n'importe quelle table.
