@@ -10,6 +10,7 @@ export const configDetective = {
   id: 'id',
   groupe: 'mer', // ce qui est classé
   valeur: 'niveau', // ce qui est moyenné
+  date: 'date_mesure', // la date d'une mesure (formulaire « Essayez vous-même »)
 
   // Le résultat affiché : la fonction de l'application (la même partout)
   calculer: calculerClassement,

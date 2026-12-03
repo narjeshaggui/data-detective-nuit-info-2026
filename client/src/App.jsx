@@ -38,7 +38,7 @@ export default function App() {
 
   return (
     <>
-      <Entete outils={<OutilsDemo detective={detective} />} />
+      <Entete outils={<OutilsDemo detective={detective} mers={classement?.map((l) => l.mer) ?? []} />} />
 
       <main className="contenu">
         {messageErreur && (

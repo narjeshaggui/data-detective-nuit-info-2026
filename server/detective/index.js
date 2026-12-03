@@ -8,6 +8,8 @@
 //  GET  /journal             historique des décisions
 //  GET  /journal/verifier    recalcule la chaîne d'empreintes
 //  GET  /corrections         dernière correction acceptée par groupe (badge « corrigé »)
+//  GET  /demo                le mode démo est-il actif ? (404 sinon ; DEMO_MODE=true dans .env)
+//  POST /demo/ajouter        « Essayez vous-même » : une mesure libre { sea, date, index }
 //  POST /demo/injecter       ajoute un cas simulé (doublon, manquante, incohérente)
 //  POST /demo/reinitialiser  retire les cas simulés et les décisions de démo
 // =====================================================================
@@ -235,8 +237,87 @@ export function creerDetective({ pool, config }) {
   });
 
   // ---------------------------------------------------------------
-  // Outils de démo
+  // Outils de démo — disponibles seulement avec DEMO_MODE=true dans .env
+  // (« Réinitialiser » efface l'historique : jamais exposé dans l'app réelle)
   // ---------------------------------------------------------------
+  router.use('/demo', (req, res, next) => {
+    if (process.env.DEMO_MODE === 'true') return next();
+    res.status(404).json({ erreur: 'Mode démo désactivé (mettre DEMO_MODE=true dans .env).' });
+  });
+
+  router.get('/demo', (req, res) => res.json({ actif: true }));
+
+  // Colonnes de la table, sauf l'identifiant et les colonnes du module
+  async function colonnesCopiables() {
+    const { rows } = await pool.query(
+      `SELECT column_name, data_type FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = $1
+         AND column_name NOT IN ($2, 'statut', 'origine')
+       ORDER BY ordinal_position`,
+      [config.table, config.id],
+    );
+    return rows.map((c) => ({ nom: ident(c.column_name), type: c.data_type }));
+  }
+
+  // « Essayez vous-même » : le jury saisit librement une mer, une date et une valeur.
+  // Les autres colonnes (station, coordonnées…) sont reprises d'une mesure réelle de la
+  // même mer — de la même date si possible — pour qu'un vrai doublon soit reconnu.
+  router.post('/demo/ajouter', async (req, res) => {
+    const { sea, date, index } = req.body ?? {};
+    const mer = typeof sea === 'string' ? sea.trim() : '';
+    if (!mer || mer.length > 100) {
+      return res.status(400).json({ erreur: 'La mer est obligatoire (100 caractères max).' });
+    }
+    const jour = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null;
+    if (!jour || Number.isNaN(jour.getTime()) || jour.toISOString().slice(0, 10) !== date) {
+      return res.status(400).json({ erreur: 'Date invalide : format AAAA-MM-JJ attendu.' });
+    }
+    // Vide = valeur manquante (pour tester cette règle). Hors bornes autorisé (règle « impossible »).
+    const vide = index === null || index === undefined || index === '';
+    const valeur = vide ? null : Number(index);
+    if (!vide && (typeof index === 'boolean' || !Number.isFinite(valeur))) {
+      return res.status(400).json({ erreur: 'La valeur doit être un nombre, ou rester vide.' });
+    }
+
+    if (!config.date) return res.status(500).json({ erreur: 'Colonne de date absente de la configuration.' });
+    const D = ident(config.date);
+    const colonnes = await colonnesCopiables();
+    const typeValeur = colonnes.find((c) => c.nom === V)?.type;
+    if (valeur !== null && ['integer', 'smallint', 'bigint'].includes(typeValeur) && !Number.isInteger(valeur)) {
+      return res.status(400).json({ erreur: `Le ${config.valeur} doit être un nombre entier.` });
+    }
+
+    const { rows: [modele] } = await pool.query(
+      `SELECT * FROM ${T} WHERE ${G} = $1 AND origine = 'reelle'
+       ORDER BY (${D} = $2::date) DESC, ${ID} LIMIT 1`,
+      [mer, date],
+    );
+    const autres = colonnes.map((c) => c.nom).filter((n) => ![G, V, D].includes(n));
+    const noms = [G, V, D, ...autres];
+    const valeurs = [mer, valeur, date, ...autres.map((n) => modele?.[n] ?? null)];
+
+    try {
+      const { rows: [nouvelle] } = await pool.query(
+        `INSERT INTO ${T} (${noms.join(', ')}, origine)
+         VALUES (${noms.map((_, i) => `$${i + 1}`).join(', ')}, 'simulation')
+         RETURNING ${ID} AS id`,
+        valeurs,
+      );
+      const reprise = modele ? ` ; autres champs repris de la mesure #${modele[config.id]}` : ' ; mer inconnue : autres champs vides';
+      res.status(201).json({
+        mesure_id: nouvelle.id,
+        groupe: mer,
+        description: `Mesure #${nouvelle.id} (${mer}, ${date}) : ${config.valeur} = ${valeur ?? 'vide'}${reprise}`,
+      });
+    } catch (e) {
+      // Texte trop long pour la colonne, ou valeur hors du type de la colonne
+      if (['22001', '22003', '22P02'].includes(e.code)) {
+        return res.status(400).json({ erreur: `Valeur refusée par la base : ${e.message}` });
+      }
+      throw e;
+    }
+  });
+
   router.post('/demo/injecter', async (req, res) => {
     const type = req.body?.type ?? 'doublon';
     if (!TYPES.includes(type)) return res.status(400).json({ erreur: 'Type de cas inconnu.' });
@@ -254,15 +335,7 @@ export function creerDetective({ pool, config }) {
     );
     if (!source) return res.status(409).json({ erreur: 'Aucune mesure réelle à copier.' });
 
-    // Toutes les colonnes de la table, sauf l'identifiant et les colonnes du module
-    const { rows: colonnes } = await pool.query(
-      `SELECT column_name FROM information_schema.columns
-       WHERE table_schema = current_schema() AND table_name = $1
-         AND column_name NOT IN ($2, 'statut', 'origine')
-       ORDER BY ordinal_position`,
-      [config.table, config.id],
-    );
-    const noms = colonnes.map((c) => ident(c.column_name));
+    const noms = (await colonnesCopiables()).map((c) => c.nom);
     const valeurImpossible = (config.bornes?.[config.valeur]?.[1] ?? 100) * 2.5;
     const selection = noms.map((n) => {
       if (n !== V || type === 'doublon') return n;

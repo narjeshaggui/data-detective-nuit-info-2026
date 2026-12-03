@@ -24,8 +24,9 @@ psql -U postgres -f db/setup.sql
 
 # 2. API (terminal 1)
 cd server
-copy .env.example .env      # puis remplir PGPASSWORD et JOURNAL_SECRET dans .env
+copy .env.example .env      # puis remplir PGPASSWORD, JOURNAL_SECRET et DEMO_MODE=true (démo) dans .env
 npm install
+npm test                    # 4 tests (schéma PostgreSQL dédié, les données de démo ne sont pas touchées)
 npm run dev                 # http://localhost:3001
 
 # 3. Interface (terminal 2)
@@ -101,6 +102,13 @@ Avant de commencer : **Réinitialiser** (pastille « Mode démo »). L'état de 
 8. **(20 s)** Dans un terminal : `psql -U postgres -d pollution -f db/demo-falsifier.sql`, puis **Vérifier l'historique** → « chaîne rompue à la décision n°1 ».
 
 Si le jury demande « essayez un autre cas » : **Une valeur manquante** ou **Une valeur impossible**, puis **Injecter une anomalie**.
+Ou mieux, laisser le jury saisir lui-même : **Mode démo → Essayez vous-même** (mer, date, niveau). Exemples :
+Méditerranée / 2026-11-10 / 78 → doublon ; niveau vide → donnée manquante ; 250 → valeur impossible ;
+une date future → valeur impossible ; une valeur normale → aucune anomalie.
+
+Le mode démo n'existe que si `DEMO_MODE=true` dans `server/.env` (sinon les routes `/api/detective/demo/*`
+répondent 404 et les outils sont masqués) : « Réinitialiser » efface l'historique, il ne doit jamais être
+actif dans l'application réelle.
 
 **Plan B** si la machine ou le réseau lâche : la vidéo de secours de l'équipe. Pour repartir de zéro en 5 secondes :
 `psql -U postgres -f db/setup.sql` (fonctionne même si l'API tourne).

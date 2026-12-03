@@ -21,6 +21,8 @@ export const apiDetective = {
   verifierJournal: () => requete('/journal/verifier'),
   corrections: () => requete('/corrections'),
   decider: (corps) => post('/decisions', corps),
+  demoActif: () => requete('/demo').then((r) => r.actif === true).catch(() => false),
+  ajouter: (mesure) => post('/demo/ajouter', mesure),
   injecter: (type) => post('/demo/injecter', { type }),
   reinitialiser: () => post('/demo/reinitialiser'),
 };

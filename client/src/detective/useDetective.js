@@ -46,8 +46,11 @@ export function useDetective({ onDonneesModifiees } = {}) {
   }, []);
 
   // Au démarrage : seulement les badges « corrigé » (décisions passées), AUCUN contrôle.
+  // Les outils de démo ne s'affichent que si le serveur a DEMO_MODE=true.
+  const [demoActif, setDemoActif] = useState(false);
   useEffect(() => {
     chargerCorrections().catch(() => {});
+    apiDetective.demoActif().then(setDemoActif);
   }, [chargerCorrections]);
 
   async function proteger(fn) {
@@ -109,6 +112,21 @@ export function useDetective({ onDonneesModifiees } = {}) {
       if (etat === 'faite') setOnglet('anomalies');
     });
 
+  // « Essayez vous-même » : la mesure saisie est ajoutée, puis le contrôle est relancé.
+  // Renvoie le message d'erreur à afficher dans le formulaire, ou '' si la mesure est ajoutée.
+  async function ajouter(mesure) {
+    try {
+      const r = await apiDetective.ajouter(mesure);
+      setToast({ ton: 'simulation', texte: `Mesure ajoutée — ${r.description}` });
+    } catch (e) {
+      return e.message;
+    }
+    await apresModification(false);
+    await verifier(groupe);
+    setOnglet('anomalies');
+    return '';
+  }
+
   const reinitialiser = () =>
     proteger(async () => {
       await apiDetective.reinitialiser();
@@ -140,6 +158,8 @@ export function useDetective({ onDonneesModifiees } = {}) {
     verifier,
     fermer,
     decider,
+    demoActif,
+    ajouter,
     injecter,
     reinitialiser,
     verifierHistorique,

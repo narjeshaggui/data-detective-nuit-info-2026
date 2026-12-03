@@ -101,6 +101,27 @@ test('règles : doublon, valeur manquante et valeur impossible détectés, mesur
   for (const normale of [1, 2, 3, 4]) assert.ok(!signalees.has(normale), `mesure ${normale} signalée à tort`);
 });
 
+test('mode démo : les routes /demo sont indisponibles sans DEMO_MODE=true', async () => {
+  const precedent = process.env.DEMO_MODE;
+  const ajouter = () =>
+    fetch(`${API}/demo/ajouter`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sea: 'Méditerranée', date: '2026-11-10', index: 250 }),
+    });
+  try {
+    delete process.env.DEMO_MODE;
+    assert.equal((await ajouter()).status, 404);
+    assert.equal((await fetch(`${API}/demo/reinitialiser`, { method: 'POST' })).status, 404);
+
+    process.env.DEMO_MODE = 'true';
+    assert.equal((await ajouter()).status, 201);
+  } finally {
+    if (precedent === undefined) delete process.env.DEMO_MODE;
+    else process.env.DEMO_MODE = precedent;
+  }
+});
+
 test('chaîne : un historique valide est intact, une modification directe en base est détectée', async () => {
   const post = (chemin, corps) =>
     fetch(API + chemin, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });

@@ -584,6 +584,44 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
 .bouton-demo-discret { background: transparent; color: #b9cad8; }
 .bouton-demo-discret:hover:not(:disabled) { background: rgb(255 255 255 / 0.08); color: #fff; }
 .outils-demo-separateur { width: 1px; height: 1.1rem; background: rgb(255 255 255 / 0.2); }
+.outils-demo { position: relative; }
+
+/* « Essayez vous-même » : petit formulaire sous la pastille Mode démo */
+.essai-panneau {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 20;
+  width: min(340px, calc(100vw - 2rem));
+  display: grid;
+  gap: 0.35rem;
+  padding: 1rem;
+  border-radius: var(--rayon);
+  border: 1px solid var(--bord);
+  border-top: 3px solid var(--violet);
+  background: var(--surface);
+  color: var(--texte);
+  box-shadow: var(--ombre), 0 12px 32px rgb(0 0 0 / 0.18);
+  font-size: 0.9rem;
+}
+.essai-titre { font-weight: 650; }
+.essai-aide { font-size: 0.8rem; color: var(--texte-3); margin-bottom: 0.4rem; }
+.essai-panneau label { font-size: 0.8rem; font-weight: 600; color: var(--texte-2); }
+.essai-panneau input {
+  font: inherit;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border-radius: var(--rayon-petit);
+  border: 1px solid var(--bord-fort);
+  background: var(--surface);
+  color: var(--texte);
+}
+.essai-panneau input:focus-visible { outline: none; box-shadow: var(--focus); }
+.essai-ligne { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-top: 0.2rem; }
+.essai-ligne > div { display: grid; gap: 0.35rem; }
+.essai-erreur { font-size: 0.82rem; color: var(--danger); font-weight: 600; }
+.essai-boutons { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
+.essai-boutons .bouton { padding: 0.45rem 0.9rem; font-size: 0.85rem; }
 
 /* ---------- En-tête du panneau d'enquête ---------- */
 .enquete-entete {
