@@ -13,6 +13,12 @@ export const dateHeure = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle:
 
 export const pluriel = (n, mot, motPluriel = `${mot}s`) => `${n} ${n > 1 ? motPluriel : mot}`;
 
+// Référence courte d'une ligne : « #14 » (entier) ou « #3f2a9c1e » (début d'un UUID)
+export const ref = (id) => `#${typeof id === 'number' ? id : String(id).slice(0, 8)}`;
+// Le nom d'une ligne contrôlée, donné par la configuration du serveur (« session » pour Neptune)
+export const element = (controle) => controle?.libelles?.element ?? 'mesure';
+export const majuscule = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
 export const LIBELLES_TYPE = {
   doublon: 'Doublon',
   manquante: 'Donnée manquante',
@@ -28,24 +34,24 @@ export const LIBELLES_GRAVITE = {
 
 // Une phrase simple, compréhensible sans connaître la technique
 export const EXPLICATIONS = {
-  doublon: 'Cette mesure est enregistrée deux fois : elle est comptée en trop dans la moyenne. La correction est certaine : on n’en garde qu’une.',
-  manquante: 'Il manque une information : la mesure ne peut pas être exploitée correctement.',
-  incoherente: 'Cette valeur ne peut pas exister : elle fausse le calcul. Si elle est pourtant juste, laissez-la à vérifier.',
+  doublon: 'Cette session est enregistrée deux fois : elle est comptée en trop dans la moyenne. La correction est certaine : on n’en garde qu’une.',
+  manquante: 'Il manque une information : la session ne peut pas être exploitée correctement.',
+  incoherente: 'Cette session ne peut pas exister telle quelle : elle fausse le calcul. Si elle est pourtant juste, laissez-la à vérifier.',
   quasi_doublon:
-    'Même station, même jour, même endroit, et un niveau presque identique : c’est peut-être la même mesure saisie deux fois. Ce n’est qu’un soupçon.',
+    'Même surfeur, même spot, et un début à quelques minutes d’écart : c’est peut-être la même session envoyée deux fois. Ce n’est qu’un soupçon.',
 };
 
 // Motifs proposés en un clic (l'utilisateur peut toujours écrire le sien)
 export const SUGGESTIONS = {
-  doublon: ['Saisie en double', 'Double envoi du capteur'],
-  manquante: ['Mesure non transmise', 'À compléter par la station'],
-  incoherente: ['Erreur de saisie', 'Capteur défaillant', 'À confirmer avec la station'],
-  quasi_doublon: ['À confirmer avec la station', 'Deux prélèvements distincts'],
+  doublon: ['Formulaire envoyé deux fois', 'Saisie en double'],
+  manquante: ['Types de pollution non renseignés', 'À compléter par le surfeur'],
+  incoherente: ['Erreur de saisie', 'Date ou durée impossible', 'À confirmer avec le surfeur'],
+  quasi_doublon: ['À confirmer avec le surfeur', 'Deux sessions distinctes'],
 };
 
 export const TYPES_INJECTION = [
   { id: 'doublon', libelle: 'Un doublon' },
-  { id: 'manquante', libelle: 'Une valeur manquante' },
+  { id: 'manquante', libelle: 'Une donnée manquante' },
   { id: 'incoherente', libelle: 'Une valeur impossible' },
   { id: 'mystere', libelle: 'Mystère : trouvez l’erreur' },
 ];

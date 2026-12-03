@@ -6,7 +6,7 @@
 // =====================================================================
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiDetective } from './api.js';
-import { nombre } from './format.js';
+import { element, majuscule, nombre, ref } from './format.js';
 
 const CLE_NOM = 'detective-utilisateur';
 const lireNom = () => {
@@ -38,6 +38,7 @@ export function useDetective({ onDonneesModifiees } = {}) {
   // « Aperçu corrigé » : le classement tel qu'il serait si les corrections certaines étaient acceptées
   const [apercu, setApercu] = useState(false);
   // « Trouvez l'erreur » : { mesure_id, type, groupe, pari, revele } tant qu'une anomalie mystère est cachée
+  // (mesure_id = identifiant de la ligne contrôlée, ici une session de Neptune)
   const [mystere, setMystere] = useState(null);
   const notifier = useRef(onDonneesModifiees);
   notifier.current = onDonneesModifiees;
@@ -107,7 +108,10 @@ export function useDetective({ onDonneesModifiees } = {}) {
     setToast(
       decision === 'acceptee'
         ? { ton: 'ok', texte: `Correction acceptée — ${impact.groupe} : ${nombre(impact.avant?.valeur)} → ${nombre(impact.apres?.valeur)}` }
-        : { ton: 'info', texte: `Mesure #${anomalie.mesure_id} laissée à vérifier. Votre motif est enregistré.` },
+        : {
+            ton: 'info',
+            texte: `${majuscule(element(controle))} ${ref(anomalie.mesure_id)} laissée à vérifier. Votre motif est enregistré.`,
+          },
     );
     await apresModification(true);
   }
@@ -137,12 +141,12 @@ export function useDetective({ onDonneesModifiees } = {}) {
   }
   const terminerMystere = () => setMystere(null);
 
-  // « Essayez vous-même » : la mesure saisie est ajoutée, puis le contrôle est relancé.
-  // Renvoie le message d'erreur à afficher dans le formulaire, ou '' si la mesure est ajoutée.
-  async function ajouter(mesure) {
+  // « Essayez vous-même » : la ligne saisie est ajoutée, puis le contrôle est relancé.
+  // Renvoie le message d'erreur à afficher dans le formulaire, ou '' si la ligne est ajoutée.
+  async function ajouter(saisie) {
     try {
-      const r = await apiDetective.ajouter(mesure);
-      setToast({ ton: 'simulation', texte: `Mesure ajoutée — ${r.description}` });
+      const r = await apiDetective.ajouter(saisie);
+      setToast({ ton: 'simulation', texte: `Cas ajouté — ${r.description}` });
     } catch (e) {
       return e.message;
     }

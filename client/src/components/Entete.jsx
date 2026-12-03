@@ -11,8 +11,8 @@ export default function Entete({ outils }) {
             <path d="M5 25c3.5 0 3.5-3 7-3s3.5 3 7 3 3.5-3 7-3" opacity=".55" />
           </svg>
           <div>
-            <p className="marque-nom">Observatoire des mers</p>
-            <p className="marque-sous">Pollution marine · classement des mers</p>
+            <p className="marque-nom">Neptune</p>
+            <p className="marque-sous">Sessions de surf · pollution signalée sur les spots</p>
           </div>
         </div>
         {outils}

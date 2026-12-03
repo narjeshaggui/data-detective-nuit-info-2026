@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { LIBELLES_TYPE, nombre, pluriel } from './format.js';
+import { LIBELLES_TYPE, element, majuscule, nombre, pluriel, ref } from './format.js';
 
 // Étape 1 : d'où vient le résultat ? Règle, requête réellement exécutée, calcul complet, données sources.
-// Survoler un nombre du calcul allume la mesure source correspondante (et inversement).
+// Survoler un nombre du calcul allume la ligne source correspondante (et inversement).
 // Pendant « Trouvez l'erreur », aucun indice n'est affiché et on choisit son suspect dans le tableau.
 export default function OngletPreuve({ controle, groupe, detective }) {
   const { regle_calcul, requete_resultat, libelles, colonnes, mesures, anomalies, en_attente, avant } = controle;
+  const el = element(controle);
+  const El = majuscule(el);
   const cache = detective.cache;
   const pari = detective.mystere?.pari ?? null;
   const [survol, setSurvol] = useState(null);
@@ -22,10 +24,11 @@ export default function OngletPreuve({ controle, groupe, detective }) {
 
   const lignes = groupe ? avant.filter((l) => l.groupe === groupe) : avant;
   let sources = groupe ? mesures.filter((m) => m.groupe === groupe) : mesures;
-  // En mode mystère, on ne trie pas par numéro : la mesure ajoutée ne doit pas être la dernière ligne
+  // En mode mystère, on ne trie pas par ordre d'arrivée : la ligne ajoutée ne doit pas être la dernière
   if (cache) {
     sources = [...sources].sort(
-      (a, b) => a.groupe.localeCompare(b.groupe) || (a.valeur ?? -1) - (b.valeur ?? -1) || a.id - b.id,
+      (a, b) =>
+        a.groupe.localeCompare(b.groupe) || (a.valeur ?? -1) - (b.valeur ?? -1) || String(a.id).localeCompare(String(b.id)),
     );
   }
   const valeursDe = (g) => mesures.filter((m) => m.groupe === g && m.statut !== 'ignoree' && m.valeur !== null);
@@ -66,7 +69,7 @@ export default function OngletPreuve({ controle, groupe, detective }) {
                     ]
                       .filter(Boolean)
                       .join(' ')}
-                    aria-label={`${m.valeur}, mesure #${m.id}${typesParMesure.has(m.id) ? ', anomalie détectée' : ''}`}
+                    aria-label={`${m.valeur}, ${el} ${ref(m.id)}${typesParMesure.has(m.id) ? ', anomalie détectée' : ''}`}
                     {...lier(m.id)}
                   >
                     {m.valeur}
@@ -75,7 +78,7 @@ export default function OngletPreuve({ controle, groupe, detective }) {
               ))}
               ) = {l.somme} ÷ {l.nb} = <strong className="formule-resultat">{nombre(l.valeur)}</strong>
             </span>
-            <span className="formule-nb">basé sur {pluriel(l.nb, 'mesure')}</span>
+            <span className="formule-nb">basé sur {pluriel(l.nb, el)}</span>
           </li>
         ))}
       </ul>
@@ -83,11 +86,14 @@ export default function OngletPreuve({ controle, groupe, detective }) {
       <p className={`fiche-mesure${mesureSurvolee ? ' active' : ''}`} aria-live="polite">
         {mesureSurvolee ? (
           <>
-            <strong>Mesure #{mesureSurvolee.id}</strong> · {mesureSurvolee.groupe}
+            <strong>
+              {El} {ref(mesureSurvolee.id)}
+            </strong>{' '}
+            · {mesureSurvolee.groupe}
             {colonnes.map((c) => ` · ${c.libelle} ${mesureSurvolee.donnees[c.cle] ?? 'vide'}`).join('')}
           </>
         ) : (
-          'Survolez un nombre du calcul pour voir la mesure source d’où il vient.'
+          `Survolez un nombre du calcul pour voir la ${el} source d’où il vient.`
         )}
       </p>
 
@@ -101,13 +107,15 @@ export default function OngletPreuve({ controle, groupe, detective }) {
         <summary>Requête exécutée par l’application</summary>
         <pre>{requete_resultat}</pre>
         <p className="legende">
-          Paramètre <code>$1</code> = aucune mesure écartée. La simulation d’une correction utilise exactement cette
-          requête, avec les mesures à écarter dans <code>$1</code>.
+          Paramètre <code>$1</code> = aucune {el} écartée. La simulation d’une correction utilise exactement cette
+          requête, avec les {el}s à écarter dans <code>$1</code>.
         </p>
       </details>
 
       <details className="sources" key={`${groupe ?? 'tout'}-${cache}`} open={Boolean(groupe) || cache}>
-        <summary>Données sources · {sources.length} mesures</summary>
+        <summary>
+          Données sources · {pluriel(sources.length, el)}
+        </summary>
         <div className="tableau-defilant">
           <table>
             <thead>
@@ -141,8 +149,8 @@ export default function OngletPreuve({ controle, groupe, detective }) {
                     onMouseLeave={() => setSurvol(null)}
                     onClick={cache ? () => detective.parier(m.id) : undefined}
                   >
-                    <td>
-                      {m.id}
+                    <td title={String(m.id)}>
+                      {ref(m.id).slice(1)}
                       {!cache && m.origine === 'simulation' && <span className="badge-simule">simulé</span>}
                     </td>
                     {!groupe && <td>{m.groupe}</td>}
@@ -158,7 +166,7 @@ export default function OngletPreuve({ controle, groupe, detective }) {
                           name="pari-mystere"
                           checked={pari === m.id}
                           onChange={() => detective.parier(m.id)}
-                          aria-label={`Suspecter la mesure #${m.id}`}
+                          aria-label={`Suspecter la ${el} ${ref(m.id)}`}
                         />
                       ) : m.statut === 'ignoree' ? (
                         <span className="statut statut-neutre">Écartée</span>

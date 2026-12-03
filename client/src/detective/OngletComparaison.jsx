@@ -1,4 +1,4 @@
-import { ecart, nombre } from './format.js';
+import { ecart, element, majuscule, nombre } from './format.js';
 
 // Étape 3 : le résultat actuel face au résultat estimé si toutes les corrections étaient acceptées.
 export default function OngletComparaison({ controle, groupe }) {
@@ -38,7 +38,7 @@ export default function OngletComparaison({ controle, groupe }) {
               <th scope="col" className="nombre">Corrigé</th>
               <th scope="col" className="nombre">Écart</th>
               <th scope="col" className="nombre">Rang</th>
-              <th scope="col" className="nombre">Mesures</th>
+              <th scope="col" className="nombre">{majuscule(element(controle))}s</th>
             </tr>
           </thead>
           <tbody>

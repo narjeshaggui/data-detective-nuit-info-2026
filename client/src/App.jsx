@@ -1,5 +1,6 @@
 // =====================================================================
-//  Page de l'application « Mers polluées » (représente l'app du sujet national).
+//  Page de démonstration sur la base de Neptune (projet national) : le résultat affiché
+//  est l'indice de pollution des spots, calculé sur les tables spots et surf_sessions.
 //  Le module Data Detective s'y branche avec : useDetective, BoutonConfiance
 //  (dans Classement), PanneauDetective, OutilsDemo et ToastDetective.
 // =====================================================================
@@ -38,7 +39,7 @@ export default function App() {
 
   return (
     <>
-      <Entete outils={<OutilsDemo detective={detective} mers={classement?.map((l) => l.mer) ?? []} />} />
+      <Entete outils={<OutilsDemo detective={detective} spots={classement?.map((l) => l.spot) ?? []} />} />
 
       <main className="contenu">
         {messageErreur && (

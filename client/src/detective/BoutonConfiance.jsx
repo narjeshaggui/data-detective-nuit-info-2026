@@ -1,4 +1,4 @@
-import { pluriel } from './format.js';
+import { element, pluriel } from './format.js';
 
 // Le bouton « Peut-on faire confiance à ce résultat ? », à placer à côté du résultat.
 // Avant la vérification : un appel à vérifier. Après : le verdict.
@@ -53,7 +53,7 @@ export default function BoutonConfiance({ detective }) {
           {nb
             ? 'Ce résultat n’est peut-être pas fiable.'
             : 'Cela ne prouve pas que les données sont justes : voir « Limites du contrôle » dans l’onglet Anomalies.'}
-          {attente > 0 && ` ${pluriel(attente, 'mesure')} laissée${attente > 1 ? 's' : ''} à vérifier.`}
+          {attente > 0 && ` ${pluriel(attente, element(controle))} laissée${attente > 1 ? 's' : ''} à vérifier.`}
         </p>
       </div>
       {nb > 0 && (

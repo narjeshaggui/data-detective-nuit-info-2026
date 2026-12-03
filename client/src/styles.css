@@ -711,7 +711,8 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
 .essai-titre { font-weight: 650; }
 .essai-aide { font-size: 0.8rem; color: var(--texte-3); margin-bottom: 0.4rem; }
 .essai-panneau label { font-size: 0.8rem; font-weight: 600; color: var(--texte-2); }
-.essai-panneau input {
+.essai-panneau input,
+.essai-panneau select {
   font: inherit;
   width: 100%;
   padding: 0.45rem 0.6rem;
@@ -720,7 +721,12 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
   background: var(--surface);
   color: var(--texte);
 }
-.essai-panneau input:focus-visible { outline: none; box-shadow: var(--focus); }
+.essai-panneau input:focus-visible,
+.essai-panneau select:focus-visible { outline: none; box-shadow: var(--focus); }
+.essai-types { border: 0; padding: 0; margin: 0.3rem 0 0; display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; }
+.essai-types legend { padding: 0; margin-bottom: 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--texte-2); }
+.essai-types label { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 500; }
+.essai-panneau .essai-types input { width: auto; padding: 0; accent-color: var(--violet); }
 .essai-ligne { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-top: 0.2rem; }
 .essai-ligne > div { display: grid; gap: 0.35rem; }
 .essai-erreur { font-size: 0.82rem; color: var(--danger); font-weight: 600; }

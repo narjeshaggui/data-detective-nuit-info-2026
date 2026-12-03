@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { expliquer } from './pourquoi.js';
-import { EXPLICATIONS, LIBELLES_GRAVITE, LIBELLES_TYPE, SUGGESTIONS, ecart, nombre, pluriel } from './format.js';
+import { EXPLICATIONS, LIBELLES_GRAVITE, LIBELLES_TYPE, SUGGESTIONS, ecart, element, nombre, pluriel, ref } from './format.js';
 
 // Une anomalie : ce qui ne va pas, l'effet de la correction, puis la décision avec motif.
 export default function CarteAnomalie({ anomalie, controle, prioritaire, nomValide, onDecider }) {
@@ -10,6 +10,7 @@ export default function CarteAnomalie({ anomalie, controle, prioritaire, nomVali
   const { impact, type } = anomalie;
   const certaine = anomalie.gravite !== 'suspecte'; // un soupçon ne propose jamais de correction
   const id = anomalie.cle;
+  const el = element(controle);
   const motifValide = motif.trim().length > 0;
   const peutDecider = motifValide && nomValide;
 
@@ -59,14 +60,14 @@ export default function CarteAnomalie({ anomalie, controle, prioritaire, nomVali
       {certaine && (
       <div className="effet">
         <p className="effet-titre">
-          Si on écarte la mesure #{anomalie.mesure_id} · <strong>{impact.groupe}</strong>
+          Si on écarte la {el} {ref(anomalie.mesure_id)} · <strong>{impact.groupe}</strong>
         </p>
         <div className="effet-valeurs">
           <div>
             <span className="effet-libelle">Actuel</span>
             <span className="effet-chiffre effet-avant">{nombre(impact.avant?.valeur)}</span>
             <span className="effet-rang">
-              rang {impact.avant?.rang ?? '—'} · {impact.avant ? pluriel(impact.avant.nb, 'mesure') : '—'}
+              rang {impact.avant?.rang ?? '—'} · {impact.avant ? pluriel(impact.avant.nb, el) : '—'}
             </span>
           </div>
           <span className="effet-fleche" aria-hidden="true">
@@ -76,7 +77,7 @@ export default function CarteAnomalie({ anomalie, controle, prioritaire, nomVali
             <span className="effet-libelle">Corrigé</span>
             <span className="effet-chiffre effet-apres">{nombre(impact.apres?.valeur)}</span>
             <span className="effet-rang">
-              rang {impact.apres?.rang ?? '—'} · {impact.apres ? pluriel(impact.apres.nb, 'mesure') : '—'}
+              rang {impact.apres?.rang ?? '—'} · {impact.apres ? pluriel(impact.apres.nb, el) : '—'}
             </span>
           </div>
           <span className="effet-ecart">{ecart(impact.avant?.valeur, impact.apres?.valeur)}</span>
@@ -92,8 +93,8 @@ export default function CarteAnomalie({ anomalie, controle, prioritaire, nomVali
         <pre>{anomalie.sql}</pre>
         {certaine && (
           <p className="legende">
-            Le résultat corrigé est calculé avec la requête de l’application, en écartant la mesure #
-            {anomalie.mesure_id}.
+            Le résultat corrigé est calculé avec la requête de l’application, en écartant la {el}{' '}
+            {ref(anomalie.mesure_id)}.
           </p>
         )}
       </details>

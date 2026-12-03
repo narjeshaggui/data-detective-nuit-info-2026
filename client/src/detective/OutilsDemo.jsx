@@ -4,7 +4,7 @@ import { TYPES_INJECTION } from './format.js';
 // Outils de démo : provoquer un cas d'incohérence devant le jury, puis tout remettre en ordre.
 // Volontairement discrets : ce ne sont pas des fonctions de l'application.
 // Affichés seulement si le serveur a DEMO_MODE=true.
-export default function OutilsDemo({ detective, mers = [] }) {
+export default function OutilsDemo({ detective, spots = [] }) {
   const [type, setType] = useState('doublon');
   const [occupe, setOccupe] = useState(false);
   const [essaiOuvert, setEssaiOuvert] = useState(false);
@@ -47,27 +47,45 @@ export default function OutilsDemo({ detective, mers = [] }) {
       <button className="bouton-demo bouton-demo-discret" onClick={() => lancer(detective.reinitialiser)} disabled={occupe}>
         Réinitialiser
       </button>
-      {essaiOuvert && <FormulaireEssai detective={detective} mers={mers} fermer={() => setEssaiOuvert(false)} />}
+      {essaiOuvert && <FormulaireEssai detective={detective} spots={spots} fermer={() => setEssaiOuvert(false)} />}
     </div>
   );
 }
 
-// « Essayez vous-même » : une mesure saisie librement, pour prouver que la démo n'est pas scriptée.
-function FormulaireEssai({ detective, mers, fermer }) {
+// « Essayez vous-même » : une session de surf saisie librement, pour prouver que la démo n'est pas scriptée.
+// Les valeurs par défaut reprennent une vraie session (Léa, Grande Plage, 14/11 9 h) : envoyées telles
+// quelles, elles créent un doublon.
+const NIVEAUX = [
+  { id: 'none', libelle: 'Aucune (0)' },
+  { id: 'low', libelle: 'Faible (1)' },
+  { id: 'moderate', libelle: 'Modérée (2)' },
+  { id: 'high', libelle: 'Forte (3)' },
+];
+const TYPES = [
+  { id: 'debris', libelle: 'Déchets' },
+  { id: 'chemical', libelle: 'Chimique' },
+  { id: 'bacteriological', libelle: 'Bactériologique' },
+];
+
+function FormulaireEssai({ detective, spots, fermer }) {
   const id = useId();
   const premierChamp = useRef(null);
-  const [mer, setMer] = useState(mers.includes('Méditerranée') ? 'Méditerranée' : (mers[0] ?? ''));
-  const [date, setDate] = useState('2026-11-10');
-  const [valeur, setValeur] = useState('');
+  const [spot, setSpot] = useState(spots.includes('Grande Plage (Biarritz)') ? 'Grande Plage (Biarritz)' : (spots[0] ?? ''));
+  const [debut, setDebut] = useState('2026-11-14T09:00');
+  const [duree, setDuree] = useState('90');
+  const [niveau, setNiveau] = useState('high');
+  const [types, setTypes] = useState(['debris', 'bacteriological']);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState('');
 
   useEffect(() => premierChamp.current?.focus(), []);
 
+  const basculer = (t) => setTypes((liste) => (liste.includes(t) ? liste.filter((x) => x !== t) : [...liste, t]));
+
   async function envoyer(e) {
     e.preventDefault();
     setEnvoi(true);
-    const message = await detective.ajouter({ sea: mer, date, index: valeur.trim() === '' ? '' : Number(valeur) });
+    const message = await detective.ajouter({ spot, debut, duree: Number(duree), niveau, types });
     setEnvoi(false);
     setErreur(message);
     if (!message) fermer();
@@ -81,45 +99,57 @@ function FormulaireEssai({ detective, mers, fermer }) {
 
   return (
     <form id="essai-panneau" className="essai-panneau" onSubmit={envoyer} onKeyDown={touche} aria-label="Essayez vous-même">
-      <p className="essai-titre">Ajoutez une mesure, le contrôle la juge</p>
+      <p className="essai-titre">Ajoutez une session, le contrôle la juge</p>
       <p className="essai-aide">
-        Même mer, même date et même niveau qu’une mesure existante → doublon (1 point d’écart → doublon probable,
-        simple soupçon). Niveau vide → donnée manquante. 250 → valeur impossible.
+        Tel quel : copie d’une vraie session → doublon. Début décalé de 5 min → doublon probable (simple soupçon). Un
+        niveau sans aucun type → donnée manquante. Durée 0, plus de 720 min ou début dans le futur → valeur impossible.
       </p>
 
-      <label htmlFor={`${id}-mer`}>Mer</label>
+      <label htmlFor={`${id}-spot`}>Spot</label>
       <input
         ref={premierChamp}
-        id={`${id}-mer`}
-        list={`${id}-mers`}
-        value={mer}
-        onChange={(e) => setMer(e.target.value)}
-        maxLength={100}
+        id={`${id}-spot`}
+        list={`${id}-spots`}
+        value={spot}
+        onChange={(e) => setSpot(e.target.value)}
+        maxLength={220}
         required
       />
-      <datalist id={`${id}-mers`}>
-        {mers.map((m) => (
-          <option key={m} value={m} />
+      <datalist id={`${id}-spots`}>
+        {spots.map((s) => (
+          <option key={s} value={s} />
         ))}
       </datalist>
 
       <div className="essai-ligne">
         <div>
-          <label htmlFor={`${id}-date`}>Date</label>
-          <input id={`${id}-date`} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          <label htmlFor={`${id}-debut`}>Début (heure locale)</label>
+          <input id={`${id}-debut`} type="datetime-local" value={debut} onChange={(e) => setDebut(e.target.value)} required />
         </div>
         <div>
-          <label htmlFor={`${id}-valeur`}>Niveau</label>
-          <input
-            id={`${id}-valeur`}
-            type="number"
-            step="any"
-            value={valeur}
-            onChange={(e) => setValeur(e.target.value)}
-            placeholder="vide"
-          />
+          <label htmlFor={`${id}-duree`}>Durée (min)</label>
+          <input id={`${id}-duree`} type="number" step="1" value={duree} onChange={(e) => setDuree(e.target.value)} required />
         </div>
       </div>
+
+      <label htmlFor={`${id}-niveau`}>Niveau de pollution</label>
+      <select id={`${id}-niveau`} value={niveau} onChange={(e) => setNiveau(e.target.value)}>
+        {NIVEAUX.map((n) => (
+          <option key={n.id} value={n.id}>
+            {n.libelle}
+          </option>
+        ))}
+      </select>
+
+      <fieldset className="essai-types">
+        <legend>Types de pollution</legend>
+        {TYPES.map((t) => (
+          <label key={t.id}>
+            <input type="checkbox" checked={types.includes(t.id)} onChange={() => basculer(t.id)} />
+            {t.libelle}
+          </label>
+        ))}
+      </fieldset>
 
       {erreur && (
         <p className="essai-erreur" role="alert">
