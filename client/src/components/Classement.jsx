@@ -68,7 +68,7 @@ export default function Classement({ classement, detective }) {
                 </span>
                 <span className="mer-valeur">
                   {nombre(l.niveau_moyen)}
-                  <span className="mer-mesures">{pluriel(l.nb_mesures, 'mesure')}</span>
+                  <span className="mer-mesures">basé sur {pluriel(l.nb_mesures, 'mesure')}</span>
                 </span>
                 {statut && <span className={`statut ${statut.classe}`}>{statut.texte}</span>}
               </button>

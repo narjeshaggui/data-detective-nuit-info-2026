@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { EXPLICATIONS, LIBELLES_TYPE, SUGGESTIONS, ecart, nombre } from './format.js';
+import { EXPLICATIONS, LIBELLES_TYPE, SUGGESTIONS, ecart, nombre, pluriel } from './format.js';
 
 // Une anomalie : ce qui ne va pas, l'effet de la correction, puis la décision avec motif.
 export default function CarteAnomalie({ anomalie, prioritaire, nomValide, onDecider }) {
@@ -46,7 +46,9 @@ export default function CarteAnomalie({ anomalie, prioritaire, nomValide, onDeci
           <div>
             <span className="effet-libelle">Actuel</span>
             <span className="effet-chiffre effet-avant">{nombre(impact.avant?.valeur)}</span>
-            <span className="effet-rang">rang {impact.avant?.rang ?? '—'}</span>
+            <span className="effet-rang">
+              rang {impact.avant?.rang ?? '—'} · {impact.avant ? pluriel(impact.avant.nb, 'mesure') : '—'}
+            </span>
           </div>
           <span className="effet-fleche" aria-hidden="true">
             →
@@ -54,7 +56,9 @@ export default function CarteAnomalie({ anomalie, prioritaire, nomValide, onDeci
           <div>
             <span className="effet-libelle">Corrigé</span>
             <span className="effet-chiffre effet-apres">{nombre(impact.apres?.valeur)}</span>
-            <span className="effet-rang">rang {impact.apres?.rang ?? '—'}</span>
+            <span className="effet-rang">
+              rang {impact.apres?.rang ?? '—'} · {impact.apres ? pluriel(impact.apres.nb, 'mesure') : '—'}
+            </span>
           </div>
           <span className="effet-ecart">{ecart(impact.avant?.valeur, impact.apres?.valeur)}</span>
         </div>

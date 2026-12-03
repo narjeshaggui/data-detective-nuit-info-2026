@@ -32,6 +32,7 @@ export default function OngletComparaison({ controle, groupe }) {
               <th scope="col" className="nombre">Corrigé</th>
               <th scope="col" className="nombre">Écart</th>
               <th scope="col" className="nombre">Rang</th>
+              <th scope="col" className="nombre">Mesures</th>
             </tr>
           </thead>
           <tbody>
@@ -52,6 +53,9 @@ export default function OngletComparaison({ controle, groupe }) {
                     {l.rang} → {b?.rang ?? '—'}{' '}
                     {mouvement > 0 && <span className="monte" aria-label={`monte de ${mouvement}`}>▲{mouvement}</span>}
                     {mouvement < 0 && <span className="descend" aria-label={`descend de ${-mouvement}`}>▼{-mouvement}</span>}
+                  </td>
+                  <td className={`nombre ${b && b.nb !== l.nb ? 'ecart-actif' : 'ecart-nul'}`}>
+                    {b && b.nb !== l.nb ? `${l.nb} → ${b.nb}` : l.nb}
                   </td>
                 </tr>
               );

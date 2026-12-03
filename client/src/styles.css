@@ -342,6 +342,11 @@ button { font: inherit; color: inherit; }
 .formule-mer { font-weight: 600; }
 .formule-calcul { font-variant-numeric: tabular-nums; color: var(--texte-2); line-height: 1.9; }
 .formule-resultat { color: var(--texte); font-size: 1.05rem; }
+.formule-nb { font-size: 0.78rem; color: var(--texte-3); white-space: nowrap; grid-column: 2; }
+@media (min-width: 640px) {
+  .formule { grid-template-columns: minmax(110px, 140px) minmax(0, 1fr) auto; }
+  .formule-nb { grid-column: auto; }
+}
 .valeur { color: var(--texte); }
 .valeur-suspecte {
   display: inline-block;

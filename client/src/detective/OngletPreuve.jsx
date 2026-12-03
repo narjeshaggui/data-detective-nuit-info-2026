@@ -1,4 +1,4 @@
-import { LIBELLES_TYPE, nombre } from './format.js';
+import { LIBELLES_TYPE, nombre, pluriel } from './format.js';
 
 // Étape 1 : d'où vient le résultat ? Règle, requête réellement exécutée, calcul complet, données sources.
 export default function OngletPreuve({ controle, groupe }) {
@@ -44,6 +44,7 @@ export default function OngletPreuve({ controle, groupe }) {
               ))}
               ) = {l.somme} ÷ {l.nb} = <strong className="formule-resultat">{nombre(l.valeur)}</strong>
             </span>
+            <span className="formule-nb">basé sur {pluriel(l.nb, 'mesure')}</span>
           </li>
         ))}
       </ul>
