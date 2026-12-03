@@ -46,7 +46,10 @@ export function contenuCanonique(d) {
   return JSON.stringify({
     numero: Number(d.numero),
     utilisateur: d.utilisateur,
-    mesure_id: d.mesure_id == null ? null : Number(d.mesure_id),
+    // Texte : couvre aussi un UUID (Number() le transformerait en null, non protégé)
+    mesure_id: d.mesure_id == null ? null : String(d.mesure_id),
+    reference: d.reference == null ? null : String(d.reference),
+    simulation: Boolean(d.simulation),
     groupe: d.groupe,
     type: d.type,
     regle: d.regle,

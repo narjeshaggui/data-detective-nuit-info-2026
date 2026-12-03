@@ -151,7 +151,7 @@ export default function OngletPreuve({ controle, groupe, detective }) {
                   >
                     <td title={String(m.id)}>
                       {ref(m.id).slice(1)}
-                      {!cache && m.origine === 'simulation' && <span className="badge-simule">simulé</span>}
+                      {!cache && m.origine === 'simulation' && <span className="badge-simule">rejoué</span>}
                     </td>
                     {!groupe && <td>{m.groupe}</td>}
                     {colonnes.map((c) => (

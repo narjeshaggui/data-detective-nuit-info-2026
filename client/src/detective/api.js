@@ -15,14 +15,15 @@ const post = (chemin, corps) =>
     body: corps ? JSON.stringify(corps) : undefined,
   });
 
+// scenario = les cas rejoués de la démo : jamais enregistrés, renvoyés au serveur à chaque contrôle
 export const apiDetective = {
-  controle: () => requete('/controle'),
+  controle: (scenario = []) => (scenario.length ? post('/controle', { scenario }) : requete('/controle')),
   journal: () => requete('/journal'),
   verifierJournal: () => requete('/journal/verifier'),
   corrections: () => requete('/corrections'),
   decider: (corps) => post('/decisions', corps),
   demoActif: () => requete('/demo').then((r) => r.actif === true).catch(() => false),
-  ajouter: (mesure) => post('/demo/ajouter', mesure),
-  injecter: (type) => post('/demo/injecter', { type }),
+  ajouter: (saisie, scenario = []) => post('/demo/ajouter', { ...saisie, scenario }),
+  injecter: (type, scenario = []) => post('/demo/injecter', { type, scenario }),
   reinitialiser: () => post('/demo/reinitialiser'),
 };

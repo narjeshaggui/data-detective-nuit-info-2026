@@ -6,7 +6,8 @@
 -- =====================================================================
 
 -- statut  : 'valide' | 'ignoree' (correction acceptée) | 'a_verifier' (laissée à vérifier)
--- origine : 'reelle' | 'simulation' (ajoutée par « Injecter une anomalie » pendant la démo)
+-- origine : 'reelle' | 'simulation'. Un cas rejoué pendant la démo n'est JAMAIS enregistré :
+--           il n'existe que dans une transaction annulée (ROLLBACK) le temps du contrôle.
 ALTER TABLE surf_sessions ADD COLUMN IF NOT EXISTS statut  VARCHAR(20) NOT NULL DEFAULT 'valide';
 ALTER TABLE surf_sessions ADD COLUMN IF NOT EXISTS origine VARCHAR(20) NOT NULL DEFAULT 'reelle';
 
@@ -50,7 +51,9 @@ CREATE TABLE IF NOT EXISTS detective_decisions (
     id              SERIAL PRIMARY KEY,
     numero          INTEGER      NOT NULL UNIQUE,  -- position dans la chaîne : 1, 2, 3…
     utilisateur     VARCHAR(60)  NOT NULL,
-    mesure_id       UUID         REFERENCES surf_sessions(id),  -- la session concernée
+    mesure_id       UUID         REFERENCES surf_sessions(id),  -- la session concernée (NULL pour un cas rejoué)
+    reference       VARCHAR(64)  NOT NULL,     -- l'identifiant de la ligne jugée (réelle ou cas rejoué)
+    simulation      BOOLEAN      NOT NULL DEFAULT false,  -- true : décision prise sur un cas rejoué (démo)
     groupe          VARCHAR(220),          -- le spot concerné, ex. « Grande Plage (Biarritz) »
     type            VARCHAR(20),           -- 'doublon' | 'manquante' | 'incoherente' | 'quasi_doublon'
     regle           TEXT,                  -- la règle appliquée, en clair

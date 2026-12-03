@@ -22,18 +22,18 @@ export default function Classement({ classement, detective }) {
   const attenteParSpot = verifie ? compterParGroupe(detective.controle.en_attente) : new Map();
   const corrections = new Map(detective.corrections.map((c) => [c.groupe, c]));
 
+  const depuisControle = (l) => ({ spot: l.groupe, indice: l.valeur, nb_sessions: l.nb, rang: l.rang });
+  // Cas rejoués (démo) : le classement montré est calculé AVEC eux, par la même requête.
+  // Ils ne sont pas enregistrés : le classement réel de la base ne change pas.
+  const base = detective.rejoue ? detective.controle.avant.map(depuisControle) : classement;
+  const nbRejoues = detective.scenario.length;
+
   // Aperçu corrigé : le classement calculé par la même requête, sessions en anomalie certaine écartées
-  const actuelParSpot = new Map(classement.map((l) => [l.spot, l]));
+  const actuelParSpot = new Map(base.map((l) => [l.spot, l]));
   const nbCorrections = verifie ? detective.controle.anomalies.filter((a) => a.gravite !== 'suspecte').length : 0;
   const lignes = detective.apercu
-    ? detective.controle.apres.map((l) => ({
-        spot: l.groupe,
-        indice: l.valeur,
-        nb_sessions: l.nb,
-        rang: l.rang,
-        actuel: actuelParSpot.get(l.groupe),
-      }))
-    : classement;
+    ? detective.controle.apres.map((l) => ({ ...depuisControle(l), actuel: actuelParSpot.get(l.groupe) }))
+    : base;
   const refLigne = useFlip(lignes.map((l) => l.spot).join('|'));
 
   function cliquerSpot(spot) {
@@ -54,6 +54,13 @@ export default function Classement({ classement, detective }) {
       </header>
 
       <BoutonConfiance detective={detective} />
+
+      {detective.rejoue && (
+        <p className="bandeau bandeau-rejoue" role="status">
+          <strong>Cas rejoué :</strong> ce classement inclut {nbRejoues > 1 ? `${nbRejoues} cas simulés` : 'un cas simulé'},
+          calculé par la même requête. Rien n’est enregistré dans la base ; seules vos décisions le sont.
+        </p>
+      )}
 
       {detective.apercu && (
         <p className="bandeau bandeau-apercu" role="status">

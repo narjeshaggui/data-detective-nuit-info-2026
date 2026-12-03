@@ -16,7 +16,7 @@ Légende : ✅ fait et vérifié · ⚠️ partiel · ❌ pas fait
 | E2 | Choisir un **résultat déjà affiché** | ⚠️ | Résultat : **indice de pollution des spots**, calculé sur `surf_sessions`. Neptune ne l'affiche pas encore : il faut l'ajouter à la fiche spot (`rt-fe`). |
 | E3 | Expliquer d'où vient le résultat : **données sources ou règle de calcul** | ✅ | Onglet **Preuve** : règle en clair, calcul pas à pas `(3 + 2 + 1 + 0) = 6 ÷ 4 = 1,5`, requête SQL réellement exécutée, sessions sources, survol d'un nombre → session source allumée. |
 | E4 | Montrer ce qui change si une donnée est **manquante, incohérente ou en double** | ✅ | 3 règles certaines sur les vraies colonnes (doublon, types manquants, date/durée impossible) + 1 soupçon (doublon probable). |
-| E5 | **Rejouer** un cas d'incohérence | ✅ | Mode démo : Injecter (doublon / manquante / impossible / mystère) et **Essayez vous-même** (spot, début, durée, niveau, types). |
+| E5 | **Rejouer** un cas d'incohérence | ✅ | Mode démo, **sans rien enregistrer dans la base** (transaction annulée) : Rejouer (doublon / manquante / impossible / mystère) et **Essayez vous-même** (spot, début, durée, niveau, types). |
 | E6 | **Comparer** résultat initial et résultat estimé après correction | ✅ | Carte d'anomalie (actuel → corrigé, rang, nb de sessions), onglet **Avant / après**, **Aperçu corrigé** animé, « Pourquoi le chiffre change ? ». |
 | E7 | **Accepter** la correction ou **laisser à vérifier** | ✅ | Deux boutons par anomalie. Un soupçon n'a que « Laisser à vérifier ». |
 | E8 | Le **choix et le motif restent consultables** | ✅ | Nom + motif obligatoires (vérifiés côté serveur), onglet **Historique**, badge « corrigé (décision n°X) ». |
@@ -46,7 +46,7 @@ Légende : ✅ fait et vérifié · ⚠️ partiel · ❌ pas fait
 - **Règles** : doublon (`user_id, spot_id, started_at, ended_at, pollution_level, pollution_types`), donnée
   manquante (niveau signalé sans type), valeur impossible (durée hors 1–720, début futur, durée ≠ fin − début,
   « aucune » avec des types), doublon probable (même surfeur et spot, débuts à moins de 10 min).
-- **Vérifié** : `npm test` 4/4 sur ce schéma ; parcours complet de démo dans le navigateur (vérifier, survol,
+- **Vérifié** : `npm test` 5/5 sur ce schéma (dont « un cas rejoué n’est jamais enregistré ») ; parcours complet de démo dans le navigateur (vérifier, survol,
   injecter, aperçu, décision, historique, essais libres, mystère, réinitialiser) sans erreur console, en
   1440 px et 400 px ; build client OK ; état propre identique après « Réinitialiser ».
 
@@ -84,7 +84,8 @@ JavaScript avec `pg` : il faut le **porter**, la logique et le SQL restent les m
 | Données de départ propres (18 sessions), anomalies injectées seulement en démo | ✅ |
 | Outils de démo seulement avec `DEMO_MODE=true` | ✅ |
 | `.env` jamais commité, `.env.example` sans valeur | ✅ |
-| `npm test` passe (4 tests) ; démo rejouée sans erreur console | ✅ |
+| `npm test` passe (5 tests) ; démo rejouée sans erreur console | ✅ |
+| Cas rejoués jamais enregistrés dans la base ; seules les décisions (choix + motif) le sont | ✅ |
 | Interface en français | ✅ |
 | Base de données du projet national | ✅ |
 | Code dans le dépôt Neptune + bouton dans `rt-fe` | ❌ (§4) |

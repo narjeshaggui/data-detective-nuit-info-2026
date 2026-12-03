@@ -266,6 +266,7 @@ button { font: inherit; color: inherit; }
 .bouton-apercu.actif .bouton-apercu-interrupteur { background: var(--principal); }
 .bouton-apercu.actif .bouton-apercu-interrupteur::after { transform: translateX(0.9rem); }
 .bandeau-apercu { background: var(--principal-pale); color: var(--principal-fonce); border: 1px dashed var(--principal); }
+.bandeau-rejoue { background: var(--violet-fond); color: var(--texte); border: 1px dashed var(--violet); }
 .en-apercu .ligne-mer { border-style: dashed; }
 .ligne-mer.ligne-changee { border-color: var(--principal); border-style: solid; }
 .mer-ancienne { font-size: 0.8rem; font-weight: 500; color: var(--texte-3); }

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { TYPES_INJECTION } from './format.js';
 
-// Outils de démo : provoquer un cas d'incohérence devant le jury, puis tout remettre en ordre.
+// Outils de démo : rejouer un cas d'incohérence devant le jury (jamais enregistré dans la base).
 // Volontairement discrets : ce ne sont pas des fonctions de l'application.
 // Affichés seulement si le serveur a DEMO_MODE=true.
 export default function OutilsDemo({ detective, spots = [] }) {
@@ -33,7 +33,7 @@ export default function OutilsDemo({ detective, spots = [] }) {
         ))}
       </select>
       <button className="bouton-demo" onClick={() => lancer(() => detective.injecter(type))} disabled={occupe}>
-        Injecter une anomalie
+        Rejouer une anomalie
       </button>
       <span className="outils-demo-separateur" aria-hidden="true" />
       <button
@@ -99,9 +99,9 @@ function FormulaireEssai({ detective, spots, fermer }) {
 
   return (
     <form id="essai-panneau" className="essai-panneau" onSubmit={envoyer} onKeyDown={touche} aria-label="Essayez vous-même">
-      <p className="essai-titre">Ajoutez une session, le contrôle la juge</p>
+      <p className="essai-titre">Rejouez une session, le contrôle la juge</p>
       <p className="essai-aide">
-        Tel quel : copie d’une vraie session → doublon. Début décalé de 5 min → doublon probable (simple soupçon). Un
+        Rien n’est enregistré dans la base. Tel quel : copie d’une vraie session → doublon. Début décalé de 5 min → doublon probable (simple soupçon). Un
         niveau sans aucun type → donnée manquante. Durée 0, plus de 720 min ou début dans le futur → valeur impossible.
       </p>
 

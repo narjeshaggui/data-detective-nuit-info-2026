@@ -86,7 +86,9 @@ export const configDetective = {
   // Une copie reprend toutes les colonnes de la session source, sauf celles listées.
   // Les valeurs sont des expressions SQL évaluées sur la session source.
   // ------------------------------------------------------------------
-  copie: { exclues: ['created_at'], valeurs: { updated_at: 'CURRENT_TIMESTAMP' } },
+  // created_at = l'instant d'ajout (clock_timestamp avance même dans une transaction) : l'ordre d'arrivée
+  // des cas rejoués est respecté, la copie vient toujours après l'originale
+  copie: { exclues: [], valeurs: { created_at: 'clock_timestamp()', updated_at: 'CURRENT_TIMESTAMP' } },
   injections: {
     doublon: { valeurs: {}, description: 'copie exacte de la session {source} (formulaire envoyé deux fois)' },
     manquante: {

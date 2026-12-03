@@ -27,7 +27,7 @@ psql -U postgres -f db/setup.sql
 cd server
 copy .env.example .env      # puis remplir PGPASSWORD, JOURNAL_SECRET et DEMO_MODE=true (démo) dans .env
 npm install
-npm test                    # 4 tests (schéma PostgreSQL dédié, les données de démo ne sont pas touchées)
+npm test                    # 5 tests (schéma PostgreSQL dédié, les données de démo ne sont pas touchées)
 npm run dev                 # http://localhost:3001
 
 # 3. Interface (terminal 2)
@@ -61,7 +61,7 @@ server/
     ├── regles.js          3 règles certaines (doublon, manquante, impossible) + 1 suspecte (doublon probable) → SQL
     ├── journal.js         historique signé HMAC-SHA256 + empreinte des données
     └── sql.js             validation des noms de colonnes
-test/detective.test.js     4 tests (npm test) sur le schéma Neptune, dans un schéma PostgreSQL dédié
+test/detective.test.js     5 tests (npm test) sur le schéma Neptune, dans un schéma PostgreSQL dédié
 
 client/src/
 ├── App.jsx, components/   la page (en-tête, classement des spots)
@@ -85,7 +85,7 @@ seulement dans `surf_sessions` (le statut d'une session, et les cas simulés de 
 | Exigence | Dans l'application |
 |---|---|
 | Consulter les données sources ou la règle de calcul | Onglet **Preuve** : règle, calcul complet `(3 + 2 + 1 + 0) = 6 ÷ 4 = 1,5`, requête SQL réellement exécutée, sessions sources (surfeur, début, durée, niveau, types) |
-| Rejouer une incohérence et comparer avant / après | **Injecter une anomalie** ou **Essayez vous-même** (en-tête), puis onglets **Anomalies** et **Avant / après** (valeur, rang et nombre de sessions) |
+| Rejouer une incohérence et comparer avant / après | **Rejouer une anomalie** ou **Essayez vous-même** (en-tête), jamais enregistrés dans la base,, puis onglets **Anomalies** et **Avant / après** (valeur, rang et nombre de sessions) |
 | Accepter la correction ou laisser à vérifier, choix et motif consultables | Boutons sur chaque anomalie (nom + motif obligatoires), onglet **Historique** |
 
 ## Principes
@@ -94,6 +94,7 @@ seulement dans `surf_sessions` (le statut d'une session, et les cas simulés de 
 - **Une seule formule** : le résultat corrigé est calculé par la même fonction (`resultat.js`) que le résultat affiché, en écartant des sessions via le paramètre `$1`. Le score vient d'une seule fonction SQL (`score_pollution`).
 - **La requête affichée est celle qui s'exécute.**
 - **Vérifier ne modifie rien** : seule une décision écrit dans la base.
+- **Un cas rejoué n'est jamais enregistré** : le navigateur garde sa « recette » ; à chaque contrôle, le serveur l'insère dans une transaction, lance la vraie requête et les vraies règles, puis annule tout (`ROLLBACK`). Le classement réel de la base ne change pas. La décision prise sur un cas rejoué, elle, est enregistrée et signée (choix + motif consultables, comme l'exige le défi), marquée « cas rejoué ».
 - **On ne supprime jamais** : une session corrigée passe au statut `ignoree` ; la preuve reste.
 - **Ajouts seulement** sur le schéma de Neptune : aucune colonne existante n'est modifiée.
 - **Historique « tamper-evident »** : chaque décision est signée en HMAC-SHA256 avec `JOURNAL_SECRET` (dans `.env`, jamais dans la base) et contient la signature de la précédente, un numéro de séquence unique et l'empreinte SHA-256 des données au moment de la décision. Une modification, suppression ou insertion faite après coup dans la base est **détectée** par « Vérifier l'historique ». Elle n'est pas *empêchée* : quelqu'un qui a le secret ET la base pourrait tout refaire.
@@ -112,15 +113,15 @@ version courte (`#3f2a9c1e`).
 1. **(10 s)** Le classement : La Barre (Anglet) 1er (1,6), Grande Plage (Biarritz) 2e (1,5). « Voici ce que Neptune dit aux surfeurs. »
 2. **(10 s)** **Vérifier ce résultat** → « Aucune anomalie détectée (4 règles) ». « Ce n'est pas une garantie : les limites du contrôle sont affichées. »
 3. **(20 s)** Onglet **Preuve** : le calcul `(3 + 2 + 1 + 0) = 6 ÷ 4 = 1,5`. Survoler le **3** : la session source (Léa, 14/11 9 h, niveau forte) s'allume. La requête exécutée.
-4. **(15 s)** **Mode démo → Un doublon → Injecter une anomalie**. Grande Plage passe 1ère avec 1,8 : le classement change.
+4. **(15 s)** **Mode démo → Un doublon → Rejouer une anomalie**. Grande Plage passe 1ère avec 1,8 : le classement change, et un bandeau dit que rien n’est enregistré dans la base.
 5. **(20 s)** Onglet **Anomalies** : lire la phrase « Pourquoi le chiffre change ? ». Puis activer **Aperçu corrigé** sur le classement : les spots échangent leur place (rien n'est enregistré).
 6. **(15 s)** Votre nom, motif « Formulaire envoyé deux fois » → **Accepter la correction**. Le classement affiche « corrigé (décision n°1) ».
 7. **(10 s)** Onglet **Historique** : auteur, règle, avant → après, motif, empreinte.
 8. **(20 s)** Dans un terminal : `psql -U postgres -d pollution -f db/demo-falsifier.sql`, puis **Vérifier l'historique** → « chaîne rompue à la décision n°1 ».
 
-**Bonus « Trouvez l'erreur »** (30 s) : **Mode démo → Mystère : trouvez l'erreur → Injecter une anomalie**. Une anomalie est cachée au hasard, aucun indice n'est affiché. Le jury choisit son suspect dans les sessions sources, puis **Révéler**.
+**Bonus « Trouvez l'erreur »** (30 s) : **Mode démo → Mystère : trouvez l'erreur → Rejouer une anomalie**. Une anomalie est cachée au hasard, aucun indice n'est affiché. Le jury choisit son suspect dans les sessions sources, puis **Révéler**.
 
-Si le jury demande « essayez un autre cas » : **Une donnée manquante** ou **Une valeur impossible**, puis **Injecter une anomalie**.
+Si le jury demande « essayez un autre cas » : **Une donnée manquante** ou **Une valeur impossible**, puis **Rejouer une anomalie**.
 Ou mieux, laisser le jury saisir lui-même : **Mode démo → Essayez vous-même** (spot, début, durée, niveau, types).
 Les valeurs proposées reprennent une vraie session : envoyées telles quelles → doublon. Début décalé de 5 min →
 doublon probable (soupçon : pas de bouton « Accepter ») ; niveau sans aucun type → donnée manquante ;
@@ -137,6 +138,7 @@ actif dans l'application réelle.
 
 - **C'est vraiment la base de Neptune ?** Oui : `db/neptune-schema.sql` est le DDL de leurs migrations, sans modification, et les 42 spots viennent de leur fichier de seed. Nos ajouts sont additifs (`migration-detective.sql`).
 - **Pourquoi ces règles ?** Les trois types de problèmes nommés par le défi : doublon, donnée manquante, valeur impossible. Les limites sont celles que Neptune applique déjà à la saisie (durée 1–720 min, niveau « aucune » ⇔ aucun type) : le contrôle retrouve ce qui a contourné cette validation (import, écriture directe en base). Le doublon probable n'est qu'un soupçon : il ne corrige jamais rien.
+- **Vous avez mis de fausses données dans la base pour la démo ?** Non : un cas rejoué n'existe que dans une transaction annulée. La base garde ses 18 sessions ; seules les décisions humaines sont enregistrées.
 - **Votre historique, on peut le falsifier ?** On peut modifier la base, mais pas recalculer les signatures sans la clé du serveur : la falsification est détectée (démo, étape 8). Détectée, pas empêchée.
 - **Vos « 4 règles », ça prouve que les données sont justes ?** Non, et l'application le dit : voir « Limites du contrôle ». Le niveau signalé reste un ressenti.
 - **Et si la valeur est légitime ?** C'est le rôle de « Laisser à vérifier » : rien n'est modifié, la décision et le motif sont tracés.

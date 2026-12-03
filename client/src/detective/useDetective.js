@@ -40,12 +40,20 @@ export function useDetective({ onDonneesModifiees } = {}) {
   // « Trouvez l'erreur » : { mesure_id, type, groupe, pari, revele } tant qu'une anomalie mystère est cachée
   // (mesure_id = identifiant de la ligne contrôlée, ici une session de Neptune)
   const [mystere, setMystere] = useState(null);
+  // Cas rejoués de la démo : JAMAIS enregistrés dans la base. Le navigateur garde leur recette et
+  // la renvoie à chaque contrôle ; le serveur les applique dans une transaction annulée.
+  const [scenario, setScenario] = useState([]);
+  const scenarioRef = useRef([]);
+  const changerScenario = (nouveau) => {
+    scenarioRef.current = nouveau;
+    setScenario(nouveau);
+  };
   const notifier = useRef(onDonneesModifiees);
   notifier.current = onDonneesModifiees;
 
   const chargerCorrections = useCallback(async () => setCorrections(await apiDetective.corrections()), []);
   const chargerControle = useCallback(async () => {
-    const [c, j] = await Promise.all([apiDetective.controle(), apiDetective.journal()]);
+    const [c, j] = await Promise.all([apiDetective.controle(scenarioRef.current), apiDetective.journal()]);
     setControle(c);
     setJournal(j);
   }, []);
@@ -100,10 +108,26 @@ export function useDetective({ onDonneesModifiees } = {}) {
     setIntegrite(null);
     setApercu(false);
     setMystere(null);
+    changerScenario([]); // fermer la vérification abandonne les cas rejoués (rien n'était enregistré)
   }
 
   async function decider(anomalie, decision, motif) {
-    await apiDetective.decider({ type: anomalie.type, mesure_id: anomalie.mesure_id, decision, motif, utilisateur });
+    const d = await apiDetective.decider({
+      type: anomalie.type,
+      mesure_id: anomalie.mesure_id,
+      decision,
+      motif,
+      utilisateur,
+      scenario: scenarioRef.current,
+    });
+    // Décision sur un cas rejoué : elle est enregistrée (choix + motif) mais le cas reste hors de la base ;
+    // son nouveau statut ne vit que dans le scénario du navigateur
+    if (d.simulation) {
+      const statut = decision === 'acceptee' ? 'ignoree' : 'a_verifier';
+      changerScenario(
+        scenarioRef.current.map((c) => (String(c.id) === String(anomalie.mesure_id) ? { ...c, statut } : c)),
+      );
+    }
     const { impact } = anomalie;
     setToast(
       decision === 'acceptee'
@@ -118,20 +142,20 @@ export function useDetective({ onDonneesModifiees } = {}) {
 
   const injecter = (type) =>
     proteger(async () => {
-      const r = await apiDetective.injecter(type);
+      const r = await apiDetective.injecter(type, scenarioRef.current);
+      changerScenario([...scenarioRef.current, r.cas]);
       if (r.mystere) {
         // L'anomalie est cachée : le jury la cherche dans les données avant de révéler
         setMystere({ mesure_id: r.mesure_id, type: r.type, groupe: r.groupe, pari: null, revele: false });
-        setToast({ ton: 'simulation', texte: 'Une anomalie vient d’être cachée dans les données. Saurez-vous la trouver ?' });
-        await apresModification(false);
+        setToast({ ton: 'simulation', texte: 'Une anomalie vient d’être cachée (rien n’est enregistré). Saurez-vous la trouver ?' });
         await verifier(null);
         setOnglet('preuve');
         return;
       }
       setMystere(null);
-      setToast({ ton: 'simulation', texte: `Cas simulé ajouté — ${r.description}` });
-      await apresModification(etat === 'faite');
-      if (etat === 'faite') setOnglet('anomalies');
+      setToast({ ton: 'simulation', texte: `Cas rejoué, non enregistré — ${r.description}` });
+      await verifier(groupe);
+      setOnglet('anomalies');
     });
 
   const parier = (mesureId) => setMystere((m) => (m && !m.revele ? { ...m, pari: mesureId } : m));
@@ -141,16 +165,16 @@ export function useDetective({ onDonneesModifiees } = {}) {
   }
   const terminerMystere = () => setMystere(null);
 
-  // « Essayez vous-même » : la ligne saisie est ajoutée, puis le contrôle est relancé.
-  // Renvoie le message d'erreur à afficher dans le formulaire, ou '' si la ligne est ajoutée.
+  // « Essayez vous-même » : la saisie devient un cas rejoué (non enregistré), puis le contrôle est relancé.
+  // Renvoie le message d'erreur à afficher dans le formulaire, ou '' si le cas est ajouté.
   async function ajouter(saisie) {
     try {
-      const r = await apiDetective.ajouter(saisie);
-      setToast({ ton: 'simulation', texte: `Cas ajouté — ${r.description}` });
+      const r = await apiDetective.ajouter(saisie, scenarioRef.current);
+      changerScenario([...scenarioRef.current, r.cas]);
+      setToast({ ton: 'simulation', texte: `Cas rejoué, non enregistré — ${r.description}` });
     } catch (e) {
       return e.message;
     }
-    await apresModification(false);
     await verifier(groupe);
     setOnglet('anomalies');
     return '';
@@ -159,8 +183,9 @@ export function useDetective({ onDonneesModifiees } = {}) {
   const reinitialiser = () =>
     proteger(async () => {
       await apiDetective.reinitialiser();
+      changerScenario([]);
       setMystere(null);
-      setToast({ ton: 'info', texte: 'Démo réinitialisée : cas simulés et décisions de démo retirés.' });
+      setToast({ ton: 'info', texte: 'Démo réinitialisée : cas rejoués et décisions de démo retirés.' });
       await apresModification(etat === 'faite');
     });
 
@@ -195,6 +220,8 @@ export function useDetective({ onDonneesModifiees } = {}) {
     apercuPossible,
     setApercu,
     mystere,
+    scenario,
+    rejoue: ouvert && scenario.length > 0,
     parier,
     reveler,
     terminerMystere,

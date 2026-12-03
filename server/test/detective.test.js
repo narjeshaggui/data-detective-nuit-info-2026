@@ -169,9 +169,60 @@ test('mode démo : les routes /demo sont indisponibles sans DEMO_MODE=true', asy
 
     process.env.DEMO_MODE = 'true';
     assert.equal((await ajouter()).status, 201);
-    // La session ajoutée est une vraie ligne de surf_sessions, marquée « simulation »
-    const { rows: [s] } = await pool.query(`SELECT origine, duration_minutes FROM surf_sessions WHERE origine = 'simulation'`);
-    assert.deepEqual(s, { origine: 'simulation', duration_minutes: 0 });
+  } finally {
+    if (precedent === undefined) delete process.env.DEMO_MODE;
+    else process.env.DEMO_MODE = precedent;
+  }
+});
+
+test('cas rejoué : jamais enregistré, détecté par les vraies règles, décision tracée', async () => {
+  const precedent = process.env.DEMO_MODE;
+  const post = async (chemin, corps) => {
+    const rep = await fetch(API + chemin, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+    return { statut: rep.status, corps: await rep.json() };
+  };
+  const nbSessions = async () => (await pool.query('SELECT COUNT(*)::int AS n FROM surf_sessions')).rows[0].n;
+  try {
+    process.env.DEMO_MODE = 'true';
+    // Rejouer un doublon et une saisie libre (durée 0) : la base ne bouge pas
+    const injection = await post('/demo/injecter', { type: 'doublon' });
+    assert.equal(injection.statut, 201);
+    const essai = await post('/demo/ajouter', {
+      spot: 'Grande Plage (Biarritz)', debut: '2026-11-20T09:00', duree: 0, niveau: 'low', types: ['debris'],
+      scenario: [injection.corps.cas],
+    });
+    assert.equal(essai.statut, 201);
+    const scenario = [injection.corps.cas, essai.corps.cas];
+    assert.equal(await nbSessions(), 4);
+
+    // Le contrôle les voit : même requête, mêmes règles (transaction annulée ensuite)
+    const { corps: c } = await post('/controle', { scenario });
+    assert.equal(c.mesures.length, 6);
+    assert.deepEqual(c.anomalies.filter((a) => a.gravite === 'certaine').map((a) => a.type).sort(), ['doublon', 'incoherente']);
+    assert.equal(c.avant[0].valeur, 1.7); // (3 + 2 + 1 + 0 + 3 + 1) / 6 = 1,67
+    assert.equal(c.apres[0].valeur, 1.5); // (3 + 2 + 1 + 0) / 4
+    assert.equal(await nbSessions(), 4);
+
+    // La décision sur le cas rejoué est enregistrée (choix + motif), le cas lui-même ne l'est pas
+    const d = await post('/decisions', {
+      type: 'doublon', mesure_id: injection.corps.cas.id, decision: 'acceptee', motif: 'Double envoi',
+      utilisateur: 'test', scenario,
+    });
+    assert.equal(d.statut, 201);
+    assert.equal(d.corps.simulation, true);
+    assert.equal(d.corps.mesure_id, null);
+    assert.equal(d.corps.reference, injection.corps.cas.id);
+    assert.equal(await nbSessions(), 4);
+    const { rows: [{ n }] } = await pool.query(`SELECT COUNT(*)::int AS n FROM surf_sessions WHERE statut <> 'valide'`);
+    assert.equal(n, 0); // aucune vraie session n'a changé
+    // Pas de badge « corrigé » sur le résultat réel pour un cas rejoué
+    assert.deepEqual(await (await fetch(`${API}/corrections`)).json(), []);
+    assert.equal((await (await fetch(`${API}/journal/verifier`)).json()).ok, true);
+
+    // Un scénario forgé est refusé ; sans DEMO_MODE, les cas rejoués n'existent pas
+    assert.equal((await post('/controle', { scenario: [{ id: 'x', cas: 'injection' }] })).statut, 400);
+    delete process.env.DEMO_MODE;
+    assert.equal((await post('/controle', { scenario })).statut, 404);
   } finally {
     if (precedent === undefined) delete process.env.DEMO_MODE;
     else process.env.DEMO_MODE = precedent;

@@ -4,20 +4,26 @@
 //    app.use('/api/detective', creerDetective({ pool, config }));
 //
 //  GET  /controle            règle, requête, données sources, anomalies, avant/après
+//  POST /controle            idem, avec des cas rejoués { scenario } (mode démo)
 //  POST /decisions           accepter la correction ou la laisser à vérifier (motif obligatoire)
 //  GET  /journal             historique des décisions
-//  GET  /journal/verifier    recalcule la chaîne d'empreintes
+//  GET  /journal/verifier    recalcule la chaîne de signatures
 //  GET  /corrections         dernière correction acceptée par groupe (badge « corrigé »)
 //  GET  /demo                le mode démo est-il actif ? (404 sinon ; DEMO_MODE=true dans .env)
-//  POST /demo/ajouter        « Essayez vous-même » : une ligne saisie librement (config.preparerEssai)
-//  POST /demo/injecter       ajoute un cas simulé (doublon, manquante, incohérente)
-//  POST /demo/reinitialiser  retire les cas simulés et les décisions de démo
+//  POST /demo/injecter       prépare un cas rejoué (doublon, manquante, incohérente, mystère)
+//  POST /demo/ajouter        « Essayez vous-même » : prépare un cas rejoué saisi librement
+//  POST /demo/reinitialiser  efface les décisions de démo
+//
+//  CAS REJOUÉS : ils ne sont JAMAIS enregistrés dans la base. Le navigateur garde leur
+//  « recette » ; à chaque contrôle, le serveur les insère dans une transaction, lance la
+//  vraie requête et les vraies règles, puis annule tout (ROLLBACK). Seule la décision
+//  humaine (choix + motif) est enregistrée, comme l'exige le défi.
 //
 //  config.table : ce que le contrôle LIT (une table ou une vue) ;
 //  config.tableEcriture : où les décisions écrivent le statut (par défaut, la même).
 // =====================================================================
 import express from 'express';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { construireRegles, ref } from './regles.js';
 import { HASH_INITIAL, VERROU_JOURNAL, calculerHash, empreinteDonnees, verifierChaine } from './journal.js';
 import { ident } from './sql.js';
@@ -30,6 +36,21 @@ const ORDRE_GRAVITE = { certaine: 0, suspecte: 1 };
 const estCertaine = (a) => a.gravite === 'certaine';
 // Identifiants entiers ou UUID : on compare toujours leur texte
 const memeId = (a, b) => String(a) === String(b);
+const demoActive = () => process.env.DEMO_MODE === 'true';
+
+const STATUTS = ['valide', 'ignoree', 'a_verifier'];
+const MAX_CAS = 30;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Valeur refusée par la base (texte trop long, nombre ou date hors du type de la colonne) → 400
+const ERREURS_SAISIE = ['22001', '22003', '22007', '22008', '22P02'];
+
+// Erreur due à la requête (cas rejoué invalide…) : renvoyée en 400 avec son message
+class ErreurDemande extends Error {
+  constructor(message, statut = 400) {
+    super(message);
+    this.statut = statut;
+  }
+}
 
 export function creerDetective({ pool, config }) {
   const router = express.Router();
@@ -46,14 +67,15 @@ export function creerDetective({ pool, config }) {
 
   // ---------------------------------------------------------------
   // Le résultat, calculé par la fonction DE L'APPLICATION
+  // (db = le pool, ou la connexion de la transaction qui contient les cas rejoués)
   // ---------------------------------------------------------------
-  async function calculer(exclues = []) {
-    const lignes = await config.calculer(pool, exclues);
+  async function calculer(db, exclues = []) {
+    const lignes = await config.calculer(db, exclues);
     return lignes.map((l) => ({ rang: l.rang, groupe: l[R.groupe], valeur: l[R.valeur], nb: l[R.nb], somme: l[R.somme] }));
   }
 
-  async function lireMesures() {
-    const { rows } = await pool.query(`SELECT * FROM ${T} ORDER BY ${ORDRE}, ${ID}`);
+  async function lireMesures(db) {
+    const { rows } = await db.query(`SELECT * FROM ${T} ORDER BY ${ORDRE}, ${ID}`);
     return rows.map((r) => ({
       id: r[config.id],
       groupe: r[config.groupe],
@@ -64,28 +86,27 @@ export function creerDetective({ pool, config }) {
     }));
   }
 
-  async function detecter(mesures) {
-    const parId = new Map(mesures.map((m) => [m.id, m]));
-    const resultats = await Promise.all(
-      regles.map(async (r) => {
-        const { rows } = await pool.query(r.sql);
-        return r.versAnomalies(rows).map((a) => {
-          const m = parId.get(a.mesure_id);
-          return {
-            ...a,
-            cle: `${r.type}-${a.mesure_id}`,
-            type: r.type,
-            gravite: r.gravite ?? 'certaine',
-            regle: r.regle,
-            sql: r.sql,
-            groupe: m?.groupe,
-            statut: m?.statut,
-            origine: m?.origine,
-          };
+  async function detecter(db, mesures) {
+    const parId = new Map(mesures.map((m) => [String(m.id), m]));
+    const toutes = [];
+    // Une requête après l'autre : une connexion de transaction n'en exécute qu'une à la fois
+    for (const r of regles) {
+      const { rows } = await db.query(r.sql);
+      for (const a of r.versAnomalies(rows)) {
+        const m = parId.get(String(a.mesure_id));
+        toutes.push({
+          ...a,
+          cle: `${r.type}-${a.mesure_id}`,
+          type: r.type,
+          gravite: r.gravite ?? 'certaine',
+          regle: r.regle,
+          sql: r.sql,
+          groupe: m?.groupe,
+          statut: m?.statut,
+          origine: m?.origine,
         });
-      }),
-    );
-    const toutes = resultats.flat();
+      }
+    }
     return {
       aTraiter: toutes.filter((a) => a.statut === 'valide'),
       enAttente: toutes.filter((a) => a.statut === 'a_verifier'),
@@ -95,7 +116,7 @@ export function creerDetective({ pool, config }) {
   function impact(groupe, avant, apres) {
     const a = avant.find((l) => l.groupe === groupe) ?? null;
     const b = apres.find((l) => l.groupe === groupe) ?? null;
-    // Les mers qui échangent leur place avec celle-ci (pour expliquer le changement en une phrase)
+    // Les groupes qui échangent leur place avec celui-ci (pour expliquer le changement en une phrase)
     const position = (liste, g) => liste.findIndex((l) => l.groupe === g);
     const croisements = { passe_devant: [], passe_derriere: [] };
     if (a && b) {
@@ -127,17 +148,104 @@ export function creerDetective({ pool, config }) {
     l ? `${groupe} : ${fr(l.valeur)} (rang ${l.rang}, ${l.nb} ${el}${l.nb > 1 ? 's' : ''})` : `${groupe} : absent du classement`;
 
   // ---------------------------------------------------------------
+  // Cas rejoués : jamais enregistrés, appliqués dans une transaction annulée
+  // ---------------------------------------------------------------
+  let infos = null; // colonnes de la table d'écriture, lues une fois
+  async function infosTable() {
+    if (infos) return infos;
+    const { rows } = await pool.query(
+      `SELECT column_name, data_type FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = $1 ORDER BY ordinal_position`,
+      [config.tableEcriture ?? config.table],
+    );
+    const exclues = [config.id, 'statut', 'origine', ...(config.copie?.exclues ?? [])];
+    const typeId = rows.find((c) => c.column_name === config.id)?.data_type;
+    infos = {
+      copiables: rows.filter((c) => !exclues.includes(c.column_name)).map((c) => ident(c.column_name)),
+      uuid: typeId === 'uuid',
+      typeId: typeId === 'uuid' ? 'uuid' : 'bigint',
+    };
+    return infos;
+  }
+
+  // Identifiant d'un cas rejoué : un UUID, ou un entier négatif (jamais celui d'une vraie ligne)
+  async function nouvelIdentifiant() {
+    return (await infosTable()).uuid ? randomUUID() : -randomInt(1, 2 ** 31 - 1);
+  }
+
+  // Le scénario vient du navigateur : on revérifie tout, on ne lui fait pas confiance
+  async function lireScenario(brut) {
+    if (brut === undefined || brut === null) return [];
+    if (!Array.isArray(brut)) throw new ErreurDemande('Scénario invalide.');
+    if (brut.length === 0) return [];
+    if (!demoActive()) throw new ErreurDemande('Les cas rejoués n’existent qu’en mode démo.', 404);
+    if (brut.length > MAX_CAS) throw new ErreurDemande(`Trop de cas rejoués (${MAX_CAS} au plus).`);
+    const { uuid } = await infosTable();
+    const idValide = (v) => (uuid ? typeof v === 'string' && UUID.test(v) : Number.isInteger(v) && v < 0);
+    return brut.map((c) => {
+      const ok =
+        c && typeof c === 'object' && idValide(c.id) && STATUTS.includes(c.statut) &&
+        ((c.cas === 'injection' && config.injections?.[c.type] && (uuid ? UUID.test(String(c.source)) : Number.isInteger(c.source))) ||
+          (c.cas === 'essai' && c.saisie && typeof c.saisie === 'object'));
+      if (!ok) throw new ErreurDemande('Cas rejoué invalide.');
+      return c;
+    });
+  }
+
+  async function appliquerScenario(db, scenario) {
+    const { copiables, typeId } = await infosTable();
+    for (const cas of scenario) {
+      if (cas.cas === 'injection') {
+        // Copie d'une vraie ligne, avec les valeurs propres au cas (expressions SQL de la configuration)
+        const remplacer = { ...(config.copie?.valeurs ?? {}), ...config.injections[cas.type].valeurs };
+        const { rowCount } = await db.query(
+          `INSERT INTO ${W} (${ID}, ${copiables.join(', ')}, statut, origine)
+           SELECT CAST($1 AS ${typeId}), ${copiables.map((n) => remplacer[n] ?? n).join(', ')}, $2, 'simulation'
+           FROM ${W} WHERE ${ID} = $3 AND origine = 'reelle'`,
+          [cas.id, cas.statut, cas.source],
+        );
+        if (!rowCount) throw new ErreurDemande(`Cas rejoué invalide : la ${el} copiée n’existe pas.`);
+      } else {
+        const essai = await config.preparerEssai(db, cas.saisie);
+        if (essai.erreur) throw new ErreurDemande(essai.erreur);
+        const noms = Object.keys(essai.valeurs).map(ident);
+        // L'ordre d'arrivée suit l'ordre des cas (clock_timestamp avance même dans la transaction)
+        const ordre = ORDRE !== ID && !noms.includes(ORDRE) ? `, ${ORDRE}` : '';
+        await db.query(
+          `INSERT INTO ${W} (${ID}, ${noms.join(', ')}, statut, origine${ordre})
+           VALUES ($1, ${noms.map((_, i) => `$${i + 3}`).join(', ')}, $2, 'simulation'${ordre ? ', clock_timestamp()' : ''})`,
+          [cas.id, cas.statut, ...Object.values(essai.valeurs)],
+        );
+      }
+    }
+  }
+
+  // Exécute fn sur les données réelles + les cas rejoués, puis ANNULE : rien n'est écrit
+  async function avecScenario(scenario, fn) {
+    if (!scenario.length) return fn(pool);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await appliquerScenario(client, scenario);
+      return await fn(client);
+    } finally {
+      await client.query('ROLLBACK').catch(() => {});
+      client.release();
+    }
+  }
+
+  // ---------------------------------------------------------------
   // Vérification (lancée UNIQUEMENT à la demande de l'utilisateur)
   // ---------------------------------------------------------------
-  router.get('/controle', async (req, res) => {
-    const mesures = await lireMesures();
-    const { aTraiter, enAttente } = await detecter(mesures);
-    const avant = await calculer([]);
+  async function controler(db) {
+    const mesures = await lireMesures(db);
+    const { aTraiter, enAttente } = await detecter(db, mesures);
+    const avant = await calculer(db, []);
 
     // L'avant / après n'est calculé que pour les anomalies certaines : un soupçon ne corrige rien
     const anomalies = [];
     for (const a of aTraiter) {
-      anomalies.push({ ...a, impact: estCertaine(a) ? impact(a.groupe, avant, await calculer([a.mesure_id])) : null });
+      anomalies.push({ ...a, impact: estCertaine(a) ? impact(a.groupe, avant, await calculer(db, [a.mesure_id])) : null });
     }
     // Les certaines d'abord, les doublons en tête, puis par impact ; les soupçons à la fin
     anomalies.sort(
@@ -147,16 +255,16 @@ export function creerDetective({ pool, config }) {
         ampleur(y) - ampleur(x),
     );
 
-    const apres = await calculer([...new Set(aTraiter.filter(estCertaine).map((a) => a.mesure_id))]);
+    const apres = await calculer(db, [...new Set(aTraiter.filter(estCertaine).map((a) => a.mesure_id))]);
 
-    const { rows: motifs } = await pool.query(
-      `SELECT DISTINCT ON (mesure_id) mesure_id, motif, utilisateur
+    const { rows: motifs } = await db.query(
+      `SELECT DISTINCT ON (reference) reference, motif, utilisateur
        FROM detective_decisions WHERE decision = 'a_verifier'
-       ORDER BY mesure_id, id DESC`,
+       ORDER BY reference, id DESC`,
     );
-    const motifParMesure = new Map(motifs.map((m) => [m.mesure_id, m]));
+    const motifParLigne = new Map(motifs.map((m) => [m.reference, m]));
 
-    res.json({
+    return {
       regle_calcul: config.regleCalcul,
       requete_resultat: config.requeteResultat,
       libelles: config.libelles,
@@ -166,14 +274,23 @@ export function creerDetective({ pool, config }) {
       nb_regles: regles.length,
       mesures,
       anomalies,
-      en_attente: enAttente.map((a) => ({ ...a, decision: motifParMesure.get(a.mesure_id) ?? null })),
+      en_attente: enAttente.map((a) => ({ ...a, decision: motifParLigne.get(String(a.mesure_id)) ?? null })),
       avant,
       apres,
-    });
+    };
+  }
+
+  router.get('/controle', async (req, res) => {
+    res.json(await controler(pool));
+  });
+
+  router.post('/controle', async (req, res) => {
+    const scenario = await lireScenario(req.body?.scenario);
+    res.json(await avecScenario(scenario, controler));
   });
 
   // ---------------------------------------------------------------
-  // Décision de l'utilisateur
+  // Décision de l'utilisateur : la seule chose enregistrée
   // ---------------------------------------------------------------
   router.post('/decisions', async (req, res) => {
     const { type, mesure_id, decision, motif, utilisateur } = req.body ?? {};
@@ -187,47 +304,53 @@ export function creerDetective({ pool, config }) {
     const qui = typeof utilisateur === 'string' ? utilisateur.trim() : '';
     if (!qui) return res.status(400).json({ erreur: 'Indiquez votre nom : il est enregistré dans l’historique.' });
     if (qui.length > 60) return res.status(400).json({ erreur: 'Nom trop long (60 caractères max).' });
-
-    // On revérifie côté serveur que l'anomalie existe toujours : on ne fait pas confiance au client.
-    const mesures = await lireMesures();
-    const { aTraiter } = await detecter(mesures);
-    const anomalie = aTraiter.find((a) => a.type === type && memeId(a.mesure_id, mesure_id));
-    if (!anomalie) return res.status(409).json({ erreur: "Cette anomalie n'existe plus ou a déjà été traitée." });
-    if (!estCertaine(anomalie) && decision === 'acceptee') {
-      return res.status(400).json({ erreur: 'Un soupçon ne peut pas être corrigé automatiquement : laissez-le à vérifier.' });
-    }
-
-    // Un soupçon ne change rien au résultat : « après » = « avant »
-    const actuel = await calculer([]);
-    const effet = impact(anomalie.groupe, actuel, estCertaine(anomalie) ? await calculer([anomalie.mesure_id]) : actuel);
+    const scenario = await lireScenario(req.body?.scenario);
 
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      // Une seule décision à la fois : lire le dernier maillon puis insérer le suivant (pas de fourche)
+      // Une seule décision à la fois : deux clics simultanés donnent une seule décision, sans fourche
       await client.query('SELECT pg_advisory_xact_lock($1)', [VERROU_JOURNAL]);
 
-      // Sous le verrou, la mesure doit toujours être à traiter (deux clics simultanés = une seule décision)
-      const { rows: [actuelle] } = await client.query(`SELECT statut FROM ${W} WHERE ${ID} = $1`, [anomalie.mesure_id]);
-      if (actuelle?.statut !== 'valide') {
+      // On revérifie côté serveur que l'anomalie existe toujours (avec les cas rejoués, annulés ensuite)
+      await client.query('SAVEPOINT scenario');
+      await appliquerScenario(client, scenario);
+      const { aTraiter } = await detecter(client, await lireMesures(client));
+      const anomalie = aTraiter.find((a) => a.type === type && memeId(a.mesure_id, mesure_id));
+      if (!anomalie) {
         await client.query('ROLLBACK');
-        return res.status(409).json({ erreur: 'Cette anomalie vient d’être traitée par quelqu’un d’autre.' });
+        return res.status(409).json({ erreur: "Cette anomalie n'existe plus ou a déjà été traitée." });
       }
-
-      const { rows: [dernier] } = await client.query(
-        'SELECT numero, hash FROM detective_decisions ORDER BY numero DESC LIMIT 1',
+      if (!estCertaine(anomalie) && decision === 'acceptee') {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ erreur: 'Un soupçon ne peut pas être corrigé automatiquement : laissez-le à vérifier.' });
+      }
+      // Un soupçon ne change rien au résultat : « après » = « avant »
+      const actuel = await calculer(client, []);
+      const effet = impact(
+        anomalie.groupe,
+        actuel,
+        estCertaine(anomalie) ? await calculer(client, [anomalie.mesure_id]) : actuel,
       );
       // Les données sur lesquelles la décision s'appuie (lignes prises en compte à cet instant)
       const { rows: considerees } = await client.query(
         `SELECT ${ID} AS id, ${V} AS valeur FROM ${T} WHERE statut <> 'ignoree' ORDER BY ${ID}`,
       );
+      // Les cas rejoués disparaissent ici : rien d'autre que la décision ne sera écrit
+      await client.query('ROLLBACK TO SAVEPOINT scenario');
 
+      const simulation = anomalie.origine === 'simulation';
+      const { rows: [dernier] } = await client.query(
+        'SELECT numero, hash FROM detective_decisions ORDER BY numero DESC LIMIT 1',
+      );
       const ligne = {
         numero: (dernier?.numero ?? 0) + 1,
         hash_precedent: dernier?.hash ?? HASH_INITIAL,
         empreinte_donnees: empreinteDonnees(considerees),
         utilisateur: qui,
-        mesure_id: anomalie.mesure_id,
+        mesure_id: simulation ? null : anomalie.mesure_id, // un cas rejoué n'existe pas dans la table
+        reference: String(anomalie.mesure_id),
+        simulation,
         groupe: anomalie.groupe,
         type: anomalie.type,
         regle: anomalie.regle,
@@ -242,22 +365,24 @@ export function creerDetective({ pool, config }) {
 
       const { rows: [inseree] } = await client.query(
         `INSERT INTO detective_decisions
-           (numero, utilisateur, mesure_id, groupe, type, regle, description, avant, apres, decision, motif, date,
-            hash_precedent, hash, empreinte_donnees)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
-        [ligne.numero, ligne.utilisateur, ligne.mesure_id, ligne.groupe, ligne.type, ligne.regle, ligne.description,
-         ligne.avant, ligne.apres, ligne.decision, ligne.motif, ligne.date, ligne.hash_precedent, hash,
-         ligne.empreinte_donnees],
+           (numero, utilisateur, mesure_id, reference, simulation, groupe, type, regle, description, avant, apres,
+            decision, motif, date, hash_precedent, hash, empreinte_donnees)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING *`,
+        [ligne.numero, ligne.utilisateur, ligne.mesure_id, ligne.reference, ligne.simulation, ligne.groupe, ligne.type,
+         ligne.regle, ligne.description, ligne.avant, ligne.apres, ligne.decision, ligne.motif, ligne.date,
+         ligne.hash_precedent, hash, ligne.empreinte_donnees],
       );
-      // On ne supprime jamais : la ligne change seulement de statut (la preuve reste)
-      await client.query(`UPDATE ${W} SET statut = $1 WHERE ${ID} = $2`, [
-        decision === 'acceptee' ? 'ignoree' : 'a_verifier',
-        anomalie.mesure_id,
-      ]);
+      // Une vraie ligne : on ne supprime jamais, elle change seulement de statut (la preuve reste)
+      if (!simulation) {
+        await client.query(`UPDATE ${W} SET statut = $1 WHERE ${ID} = $2`, [
+          decision === 'acceptee' ? 'ignoree' : 'a_verifier',
+          anomalie.mesure_id,
+        ]);
+      }
       await client.query('COMMIT');
       res.status(201).json(inseree);
     } catch (e) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw e;
     } finally {
       client.release();
@@ -277,11 +402,11 @@ export function creerDetective({ pool, config }) {
     res.json({ ...verifierChaine(rows), nb_decisions: rows.length, verifie_le: new Date() });
   });
 
-  // Pour le badge « corrigé (décision n°…) » à côté du résultat
+  // Pour le badge « corrigé (décision n°…) » à côté du résultat : seulement les corrections réelles
   router.get('/corrections', async (req, res) => {
     const { rows } = await pool.query(
       `SELECT DISTINCT ON (groupe) groupe, numero AS decision_id, date
-       FROM detective_decisions WHERE decision = 'acceptee'
+       FROM detective_decisions WHERE decision = 'acceptee' AND NOT simulation
        ORDER BY groupe, numero DESC`,
     );
     res.json(rows);
@@ -292,36 +417,53 @@ export function creerDetective({ pool, config }) {
   // (« Réinitialiser » efface l'historique : jamais exposé dans l'app réelle)
   // ---------------------------------------------------------------
   router.use('/demo', (req, res, next) => {
-    if (process.env.DEMO_MODE === 'true') return next();
+    if (demoActive()) return next();
     res.status(404).json({ erreur: 'Mode démo désactivé (mettre DEMO_MODE=true dans .env).' });
   });
 
   router.get('/demo', (req, res) => res.json({ actif: true }));
 
-  // Colonnes de la table d'écriture, sauf l'identifiant, les colonnes du module et celles exclues de la copie
-  async function colonnesCopiables() {
-    const exclues = [config.id, 'statut', 'origine', ...(config.copie?.exclues ?? [])];
-    const { rows } = await pool.query(
-      `SELECT column_name FROM information_schema.columns
-       WHERE table_schema = current_schema() AND table_name = $1 AND NOT (column_name = ANY($2::text[]))
-       ORDER BY ordinal_position`,
-      [config.tableEcriture ?? config.table, exclues],
-    );
-    return rows.map((c) => ident(c.column_name));
-  }
+  // Les types de cas que l'application sait fabriquer (config.injections)
+  const typesInjectables = TYPES.filter((t) => config.injections?.[t]);
 
-  // Une ligne simulée doit avoir un identifiant : SERIAL s'en charge, un UUID sans défaut est tiré ici
-  async function nouvelIdentifiant() {
-    const { rows: [c] } = await pool.query(
-      `SELECT data_type, column_default FROM information_schema.columns
-       WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2`,
-      [config.tableEcriture ?? config.table, config.id],
-    );
-    return c?.data_type === 'uuid' && !c.column_default ? 'gen_random_uuid()' : null;
-  }
+  // Prépare un cas rejoué (sa recette) ; le navigateur le renverra à chaque contrôle. Rien n'est écrit.
+  router.post('/demo/injecter', async (req, res) => {
+    const demande = req.body?.type ?? 'doublon';
+    if (![...typesInjectables, 'mystere'].includes(demande)) {
+      return res.status(400).json({ erreur: 'Type de cas inconnu.' });
+    }
+    const scenario = await lireScenario(req.body?.scenario);
+    // « Trouvez l'erreur » : type, groupe et ligne tirés au hasard (le jury doit chercher)
+    const mystere = demande === 'mystere';
+    const type = mystere ? typesInjectables[randomInt(typesInjectables.length)] : demande;
 
-  // Valeur refusée par la base (texte trop long, nombre ou date hors du type de la colonne) → 400
-  const ERREURS_SAISIE = ['22001', '22003', '22007', '22008', '22P02'];
+    const { cible, source } = await avecScenario(scenario, async (db) => {
+      // Sinon on vise le 2e du classement : une copie de sa plus forte valeur peut le faire passer 1er
+      const classement = await calculer(db, []);
+      const cible = mystere ? classement[randomInt(classement.length || 1)] : (classement[1] ?? classement[0]);
+      if (!cible) throw new ErreurDemande('Aucune donnée dans la table.', 409);
+      const { rows: [source] } = await db.query(
+        `SELECT ${ID} AS id FROM ${T}
+         WHERE ${G} = $1 AND statut = 'valide' AND origine = 'reelle' AND ${V} IS NOT NULL
+         ORDER BY ${mystere ? 'random()' : `${V} DESC, ${ORDRE}, ${ID}`} LIMIT 1`,
+        [cible.groupe],
+      );
+      if (!source) throw new ErreurDemande(`Aucune ${el} réelle à copier.`, 409);
+      return { cible, source };
+    });
+
+    const cas = { id: await nouvelIdentifiant(), cas: 'injection', type, source: source.id, statut: 'valide' };
+    await avecScenario([...scenario, cas], async () => {}); // le cas s'applique bien (puis tout est annulé)
+    const description = config.injections[type].description.replace('{source}', ref(source.id));
+    res.status(201).json({
+      cas,
+      mesure_id: cas.id,
+      type,
+      mystere,
+      groupe: cible.groupe,
+      description: `${El} ${ref(cas.id)} (${cible.groupe}) : ${description}`,
+    });
+  });
 
   // « Essayez vous-même » : le jury saisit librement une ligne ; l'application (config.preparerEssai)
   // la traduit en colonnes de sa table. Les valeurs impossibles sont acceptées : le contrôle doit les trouver.
@@ -329,75 +471,18 @@ export function creerDetective({ pool, config }) {
     if (typeof config.preparerEssai !== 'function') {
       return res.status(404).json({ erreur: '« Essayez vous-même » n’est pas configuré.' });
     }
-    try {
-      const essai = await config.preparerEssai(pool, req.body);
-      if (essai.erreur) return res.status(400).json({ erreur: essai.erreur });
+    const { scenario: brut, ...saisie } = req.body ?? {};
+    const scenario = await lireScenario(brut);
+    const essai = await avecScenario(scenario, (db) => config.preparerEssai(db, saisie));
+    if (essai.erreur) return res.status(400).json({ erreur: essai.erreur });
 
-      const noms = Object.keys(essai.valeurs).map(ident);
-      const genId = await nouvelIdentifiant();
-      const { rows: [nouvelle] } = await pool.query(
-        `INSERT INTO ${W} (${genId ? `${ID}, ` : ''}${noms.join(', ')}, origine)
-         VALUES (${genId ? `${genId}, ` : ''}${noms.map((_, i) => `$${i + 1}`).join(', ')}, 'simulation')
-         RETURNING ${ID} AS id`,
-        Object.values(essai.valeurs),
-      );
-      res.status(201).json({
-        mesure_id: nouvelle.id,
-        groupe: essai.groupe,
-        description: `${El} ${ref(nouvelle.id)} (${essai.description})`,
-      });
-    } catch (e) {
-      if (ERREURS_SAISIE.includes(e.code)) {
-        return res.status(400).json({ erreur: `Valeur refusée par la base : ${e.message}` });
-      }
-      throw e;
-    }
-  });
-
-  // Les types de cas que l'application sait fabriquer (config.injections)
-  const typesInjectables = TYPES.filter((t) => config.injections?.[t]);
-
-  router.post('/demo/injecter', async (req, res) => {
-    const demande = req.body?.type ?? 'doublon';
-    if (![...typesInjectables, 'mystere'].includes(demande)) {
-      return res.status(400).json({ erreur: 'Type de cas inconnu.' });
-    }
-    // « Trouvez l'erreur » : type, groupe et ligne tirés au hasard (le jury doit chercher)
-    const mystere = demande === 'mystere';
-    const type = mystere ? typesInjectables[randomInt(typesInjectables.length)] : demande;
-
-    // Sinon on vise le 2e du classement : une copie de sa plus forte valeur peut le faire passer 1er
-    const classement = await calculer([]);
-    const cible = mystere ? classement[randomInt(classement.length || 1)] : (classement[1] ?? classement[0]);
-    if (!cible) return res.status(409).json({ erreur: 'Aucune donnée dans la table.' });
-
-    const { rows: [source] } = await pool.query(
-      `SELECT ${ID} AS id FROM ${T}
-       WHERE ${G} = $1 AND statut = 'valide' AND origine = 'reelle' AND ${V} IS NOT NULL
-       ORDER BY ${mystere ? 'random()' : `${V} DESC, ${ORDRE}, ${ID}`} LIMIT 1`,
-      [cible.groupe],
-    );
-    if (!source) return res.status(409).json({ erreur: `Aucune ${el} réelle à copier.` });
-
-    // Copie de la ligne source, avec les valeurs propres au cas simulé (expressions SQL de la configuration)
-    const { valeurs, description } = config.injections[type];
-    const remplacer = { ...(config.copie?.valeurs ?? {}), ...valeurs };
-    const noms = await colonnesCopiables();
-    const genId = await nouvelIdentifiant();
-    const { rows: [nouvelle] } = await pool.query(
-      `INSERT INTO ${W} (${genId ? `${ID}, ` : ''}${noms.join(', ')}, origine)
-       SELECT ${genId ? `${genId}, ` : ''}${noms.map((n) => remplacer[n] ?? n).join(', ')}, 'simulation'
-       FROM ${W} WHERE ${ID} = $1
-       RETURNING ${ID} AS id`,
-      [source.id],
-    );
-
+    const cas = { id: await nouvelIdentifiant(), cas: 'essai', saisie, statut: 'valide' };
+    await avecScenario([...scenario, cas], async () => {}); // la base accepte bien ces valeurs (puis tout est annulé)
     res.status(201).json({
-      mesure_id: nouvelle.id,
-      type,
-      mystere,
-      groupe: cible.groupe,
-      description: `${El} ${ref(nouvelle.id)} (${cible.groupe}) : ${description.replace('{source}', ref(source.id))}`,
+      cas,
+      mesure_id: cas.id,
+      groupe: essai.groupe,
+      description: `${El} ${ref(cas.id)} (${essai.description})`,
     });
   });
 
@@ -406,16 +491,8 @@ export function creerDetective({ pool, config }) {
     try {
       await client.query('BEGIN');
       await client.query('TRUNCATE detective_decisions RESTART IDENTITY');
-      await client.query(`DELETE FROM ${W} WHERE origine = 'simulation'`);
+      // Les cas rejoués ne sont jamais écrits ; on remet seulement les statuts des vraies lignes
       await client.query(`UPDATE ${W} SET statut = 'valide' WHERE statut <> 'valide'`);
-      // Identifiants SERIAL : la prochaine ligne simulée reprend le même numéro (rien à faire pour un UUID)
-      const { rows: [seq] } = await client.query('SELECT pg_get_serial_sequence($1, $2) AS nom', [
-        config.tableEcriture ?? config.table,
-        config.id,
-      ]);
-      if (seq?.nom) {
-        await client.query(`SELECT setval($1, (SELECT COALESCE(MAX(${ID}), 0) + 1 FROM ${W}), false)`, [seq.nom]);
-      }
       await client.query('COMMIT');
       res.json({ ok: true });
     } catch (e) {
@@ -424,6 +501,13 @@ export function creerDetective({ pool, config }) {
     } finally {
       client.release();
     }
+  });
+
+  // Erreurs de la requête (cas rejoué invalide, valeur refusée par la base) → message clair
+  router.use((err, req, res, next) => {
+    if (err instanceof ErreurDemande) return res.status(err.statut).json({ erreur: err.message });
+    if (ERREURS_SAISIE.includes(err.code)) return res.status(400).json({ erreur: `Valeur refusée par la base : ${err.message}` });
+    next(err);
   });
 
   return router;

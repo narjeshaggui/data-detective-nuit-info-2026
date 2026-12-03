@@ -38,7 +38,7 @@ export default function CarteAnomalie({ anomalie, controle, prioritaire, nomVali
         <span className={`gravite gravite-${certaine ? 'certaine' : 'suspecte'}`}>
           {LIBELLES_GRAVITE[certaine ? 'certaine' : 'suspecte']}
         </span>
-        {anomalie.origine === 'simulation' && <span className="badge-simule">cas simulé</span>}
+        {anomalie.origine === 'simulation' && <span className="badge-simule">cas rejoué</span>}
         {prioritaire && <span className="prioritaire">À traiter en premier</span>}
       </div>
       <h4 id={`titre-${id}`}>{anomalie.titre}</h4>

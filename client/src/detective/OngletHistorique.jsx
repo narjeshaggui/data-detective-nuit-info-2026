@@ -60,6 +60,7 @@ export default function OngletHistorique({ detective }) {
                 <span className={`statut ${d.decision === 'acceptee' ? 'statut-ok' : 'statut-info'}`}>
                   Décision n°{d.numero} · {d.decision === 'acceptee' ? 'correction acceptée' : 'laissée à vérifier'}
                 </span>
+                {d.simulation && <span className="badge-simule">cas rejoué</span>}
                 <time dateTime={d.date}>{dateHeure(d.date)}</time>
               </div>
               <p className="evenement-titre">{d.description}</p>
