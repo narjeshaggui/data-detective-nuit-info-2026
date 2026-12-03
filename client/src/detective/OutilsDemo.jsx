@@ -83,8 +83,8 @@ function FormulaireEssai({ detective, mers, fermer }) {
     <form id="essai-panneau" className="essai-panneau" onSubmit={envoyer} onKeyDown={touche} aria-label="Essayez vous-même">
       <p className="essai-titre">Ajoutez une mesure, le contrôle la juge</p>
       <p className="essai-aide">
-        Même mer, même date et même niveau qu’une mesure existante → doublon. Niveau vide → donnée manquante. 250 →
-        valeur impossible.
+        Même mer, même date et même niveau qu’une mesure existante → doublon (1 point d’écart → doublon probable,
+        simple soupçon). Niveau vide → donnée manquante. 250 → valeur impossible.
       </p>
 
       <label htmlFor={`${id}-mer`}>Mer</label>

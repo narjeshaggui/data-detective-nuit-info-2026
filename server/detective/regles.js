@@ -1,5 +1,7 @@
 // =====================================================================
-//  Les 3 règles de contrôle, construites à partir de la configuration.
+//  Les règles de contrôle, construites à partir de la configuration :
+//  3 règles « certaines » (doublon, donnée manquante, valeur impossible)
+//  et 1 règle « suspecte » (doublon probable), qui ne corrige jamais rien.
 //  Chaque règle = un texte lisible + la requête SQL qui trouve les lignes
 //  qui ne la respectent pas. La requête affichée est celle qui s'exécute.
 // =====================================================================
@@ -86,6 +88,38 @@ WHERE ${ACTIVES}
   AND (${conditions.join('\n       OR ')})`,
       versAnomalies: (lignes) =>
         lignes.map((l) => ({ mesure_id: l.id, ids: [l.id], titre: `Mesure #${l.id} : ${l.raisons.join(', ')}` })),
+    });
+  }
+
+  // 4. Doublon probable (SOUPÇON) : mêmes clés, niveau presque identique.
+  //    Gravité « suspecte » : jamais de correction proposée, ne change jamais le classement.
+  //    Les paires exactement identiques sont déjà traitées par la règle 1 (V <> V les exclut).
+  const qd = config.quasiDoublon;
+  if (qd?.cles?.length) {
+    const V = ident(config.valeur);
+    const tol = nombreSur(qd.tolerance);
+    const egalites = qd.cles.map(ident).map((c) => `a.${c} = b.${c}`);
+    regles.push({
+      type: 'quasi_doublon',
+      gravite: 'suspecte',
+      regle:
+        `Deux mesures avec ${qd.cles.join(', ')} identiques et un ${config.valeur} qui diffère ` +
+        `d’au plus ${tol} sont peut-être la même mesure. Soupçon seulement : un humain doit confirmer.`,
+      sql: `SELECT b.${ID} AS id, ARRAY_AGG(a.${ID} ORDER BY a.${ID}) AS proches
+FROM ${T} a
+JOIN ${T} b
+  ON ${egalites.join('\n AND ')}
+ AND a.${ID} < b.${ID}
+ AND a.${V} <> b.${V}
+ AND ABS(a.${V} - b.${V}) <= ${tol}
+WHERE a.${ACTIVES} AND b.${ACTIVES}
+GROUP BY b.${ID}`,
+      versAnomalies: (lignes) =>
+        lignes.map((l) => ({
+          mesure_id: l.id,
+          ids: [...l.proches, l.id],
+          titre: `Mesure #${l.id} : presque identique à la mesure ${l.proches.map((p) => `#${p}`).join(', ')}`,
+        })),
     });
   }
 

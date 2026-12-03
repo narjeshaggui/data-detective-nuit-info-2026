@@ -86,17 +86,27 @@ test('règles : doublon, valeur manquante et valeur impossible détectés, mesur
   await pool.query(`INSERT INTO mesures (mer, station, latitude, longitude, polluant, niveau, date_mesure) VALUES
     ('Méditerranée', 'Golfe de Gabès', 34.0, 10.4, 'Phosphates', 78,   '2026-11-10'), -- 5 : doublon de 1
     ('Méditerranée', 'Golfe de Gabès', 34.0, 10.4, 'Phosphates', NULL, '2026-11-11'), -- 6 : niveau manquant
-    ('Méditerranée', 'Golfe de Gabès', 34.0, 10.4, 'Phosphates', 250,  '2026-11-12')  -- 7 : impossible`);
+    ('Méditerranée', 'Golfe de Gabès', 34.0, 10.4, 'Phosphates', 250,  '2026-11-12'), -- 7 : impossible
+    ('Méditerranée', 'Golfe de Gabès', 34.0, 10.4, 'Phosphates', 79,   '2026-11-10')  -- 8 : doublon probable`);
 
   const trouvees = {};
+  const gravites = {};
   for (const r of construireRegles(configDetective)) {
     const { rows } = await pool.query(r.sql);
     trouvees[r.type] = r.versAnomalies(rows).map((a) => a.mesure_id);
+    gravites[r.type] = r.gravite;
   }
 
   assert.deepEqual(trouvees.doublon, [5]);
   assert.deepEqual(trouvees.manquante, [6]);
   assert.deepEqual(trouvees.incoherente, [7]);
+  // 79 contre 78 : un soupçon, jamais une correction ; la paire exacte (1, 5) n'est pas re-signalée
+  assert.deepEqual(trouvees.quasi_doublon, [8]);
+  assert.equal(gravites.quasi_doublon, 'suspecte');
+  assert.deepEqual(
+    ['doublon', 'manquante', 'incoherente'].map((t) => gravites[t]),
+    ['certaine', 'certaine', 'certaine'],
+  );
   const signalees = new Set(Object.values(trouvees).flat());
   for (const normale of [1, 2, 3, 4]) assert.ok(!signalees.has(normale), `mesure ${normale} signalée à tort`);
 });

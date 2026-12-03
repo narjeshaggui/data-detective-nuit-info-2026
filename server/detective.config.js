@@ -26,6 +26,15 @@ export const configDetective = {
   bornes: { niveau: [0, 100], latitude: [-90, 90], longitude: [-180, 180] },
   pasDansLeFutur: ['date_mesure'],
 
+  // Règle « suspecte » : doublon probable (jamais corrigé automatiquement).
+  // TOLÉRANCE = 1 point d'indice : le niveau est un entier de 0 à 100, donc 1 point est le
+  // plus petit écart possible (arrondi ou ressaisie). Au-delà, deux mesures différentes du
+  // même jour au même endroit deviennent plausibles et le soupçon perd son sens.
+  quasiDoublon: {
+    cles: ['mer', 'station', 'polluant', 'date_mesure', 'latitude', 'longitude'],
+    tolerance: 1.0,
+  },
+
   // Affichage
   libelles: { groupe: 'Mer', valeur: 'Niveau', resultat: 'Niveau moyen' },
   colonnes: [
