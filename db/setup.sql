@@ -4,7 +4,9 @@
 --  ⚠️ Recrée la base à zéro à chaque exécution.
 -- =====================================================================
 
-DROP DATABASE IF EXISTS pollution;
+-- WITH (FORCE) : fonctionne même si l'API est encore connectée (PostgreSQL 13+)
+SET client_min_messages = warning;
+DROP DATABASE IF EXISTS pollution WITH (FORCE);
 CREATE DATABASE pollution;
 \c pollution
 SET client_encoding = 'UTF8';

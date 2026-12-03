@@ -15,8 +15,11 @@ PostgreSQL 17 · Node.js + Express 5 · React + Vite
 
 ## Lancer le projet
 
+Prérequis : Node.js 20.6 ou plus (testé avec 24), PostgreSQL 17. Si `psql` n'est pas reconnu, utiliser
+`& "C:\Program Files\PostgreSQL\17\bin\psql.exe"` à la place.
+
 ```powershell
-# 1. Créer la base (ou tout remettre à zéro)
+# 1. Créer la base (ou tout remettre à zéro ; fonctionne même si l'API tourne)
 psql -U postgres -f db/setup.sql
 
 # 2. API (terminal 1)
@@ -84,16 +87,22 @@ db/
 
 ## Scénario de démo (2 minutes)
 
-1. **(10 s)** Le classement : Mer Noire 1ère (63,0), Méditerranée 2e (62,0). « Voici ce que l'application dit à l'utilisateur. »
-2. **(10 s)** **Vérifier ce résultat** → « Aucune anomalie détectée », chaque mer est « Fiable ».
-3. **(20 s)** Onglet **Preuve** : le calcul `(78 + 60 + 52 + 58) = 248 ÷ 4 = 62,0`, les données sources, la requête exécutée.
-4. **(15 s)** En-tête : **Démo → Un doublon → Injecter une anomalie**. La Méditerranée passe 1ère avec 65,2.
-5. **(20 s)** Onglet **Anomalies** : « Mesure #14 : doublon de la mesure #1 ». Actuel 65,2 (rang 1) → corrigé 62,0 (rang 2). « L'ordre du classement change. »
-6. **(15 s)** Votre nom, motif « Saisie en double » → **Accepter la correction**.
-7. **(15 s)** Le classement affiche « Méditerranée — corrigé (décision n°1) ». Onglet **Historique** : auteur, règle, avant → après, motif.
-8. **(15 s)** Dans un terminal : `psql -U postgres -d pollution -f db/demo-falsifier.sql`, puis **Vérifier l'historique** → « Historique modifié après coup, chaîne rompue à la décision n°1 ».
+Avant de commencer : **Réinitialiser** (pastille « Mode démo »). L'état de départ est toujours le même
+(13 mesures, aucune décision ; la mesure injectée porte toujours le n°14).
 
-Pour recommencer : **Réinitialiser** (en-tête). Si le jury demande « essayez un autre cas » : **Une valeur manquante** ou **Une valeur impossible**, puis **Injecter une anomalie**.
+1. **(10 s)** Le classement : Mer Noire 1ère (63,0), Méditerranée 2e (62,0). « Voici ce que l'application dit à l'utilisateur. »
+2. **(10 s)** **Vérifier ce résultat** → « Aucune anomalie détectée (3 règles) ». « Ce n'est pas une garantie : les limites du contrôle sont affichées. »
+3. **(20 s)** Onglet **Preuve** : le calcul `(78 + 60 + 52 + 58) = 248 ÷ 4 = 62,0`, les données sources, la requête exécutée.
+4. **(15 s)** **Mode démo → Un doublon → Injecter une anomalie**. La Méditerranée passe 1ère avec 65,2 : le classement change.
+5. **(20 s)** Onglets **Anomalies** et **Avant / après** : « Mesure #14 : doublon de la mesure #1 ». Actuel 65,2 (rang 1) → corrigé 62,0 (rang 2).
+6. **(15 s)** Votre nom, motif « Saisie en double » → **Accepter la correction**. Le classement affiche « corrigé (décision n°1) ».
+7. **(10 s)** Onglet **Historique** : auteur, règle, avant → après, motif, empreinte.
+8. **(20 s)** Dans un terminal : `psql -U postgres -d pollution -f db/demo-falsifier.sql`, puis **Vérifier l'historique** → « chaîne rompue à la décision n°1 ».
+
+Si le jury demande « essayez un autre cas » : **Une valeur manquante** ou **Une valeur impossible**, puis **Injecter une anomalie**.
+
+**Plan B** si la machine ou le réseau lâche : la vidéo de secours de l'équipe. Pour repartir de zéro en 5 secondes :
+`psql -U postgres -f db/setup.sql` (fonctionne même si l'API tourne).
 
 ### Réponses préparées
 
