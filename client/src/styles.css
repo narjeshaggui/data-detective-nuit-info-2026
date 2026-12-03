@@ -270,7 +270,11 @@ button { font: inherit; color: inherit; }
 .mer-valeur { display: grid; text-align: right; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .mer-mesures { font-size: 0.75rem; font-weight: 500; color: var(--texte-3); }
 .astuce { margin-top: 0.9rem; font-size: 0.85rem; color: var(--texte-3); }
+/* Pastille du classement : peut passer sur 2 lignes pour laisser la place au nom de la mer */
+.ligne-mer .statut { white-space: normal; max-width: 8.5rem; border-radius: 10px; line-height: 1.25; padding: 0.2rem 0.6rem; }
+.ligne-mer .statut::before { flex: none; }
 @media (max-width: 480px) {
+  .ligne-mer .statut { max-width: none; }
   .ligne-mer { grid-template-columns: 2rem minmax(0, 1fr) auto; }
   .ligne-mer .statut { grid-column: 2 / -1; justify-self: start; }
 }
@@ -663,8 +667,9 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
   font-size: 0.88rem;
   color: var(--texte-2);
 }
-.limites-titre { font-weight: 650; color: var(--texte); }
-.limites ul { margin: 0.35rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.2rem; }
+.limites > summary { font-weight: 650; color: var(--texte); cursor: pointer; }
+.limites > summary:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 4px; }
+.limites ul { margin: 0.5rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.2rem; }
 
 /* ---------- Anomalies : nom de l'utilisateur ---------- */
 .champ-nom {

@@ -1,5 +1,6 @@
-import { LIBELLES_TYPE } from './format.js';
+import { LIBELLES_TYPE, pluriel } from './format.js';
 import CarteAnomalie from './CarteAnomalie.jsx';
+import LimitesControle from './LimitesControle.jsx';
 
 // Étape 2 : les anomalies détectées (doublons d'abord, puis par impact) et la décision.
 export default function OngletAnomalies({ anomalies, enAttente, detective }) {
@@ -12,8 +13,8 @@ export default function OngletAnomalies({ anomalies, enAttente, detective }) {
           <span className="vide-icone" aria-hidden="true">
             ✓
           </span>
-          <p className="vide-titre">Aucune anomalie à traiter</p>
-          <p className="legende">Toutes les données utilisées respectent les règles de contrôle.</p>
+          <p className="vide-titre">Aucune anomalie détectée ({pluriel(detective.controle.nb_regles, 'règle')})</p>
+          <p className="legende">Aucune règle de contrôle n’a trouvé de problème. Ce n’est pas une garantie : voir les limites ci-dessous.</p>
         </div>
       ) : (
         <>
@@ -72,6 +73,8 @@ export default function OngletAnomalies({ anomalies, enAttente, detective }) {
           </ul>
         </section>
       )}
+
+      <LimitesControle limites={detective.controle.limites} />
     </>
   );
 }

@@ -2,7 +2,7 @@ import { LIBELLES_TYPE, nombre } from './format.js';
 
 // Étape 1 : d'où vient le résultat ? Règle, requête réellement exécutée, calcul complet, données sources.
 export default function OngletPreuve({ controle, groupe }) {
-  const { regle_calcul, requete_resultat, libelles, colonnes, limites, mesures, anomalies, en_attente, avant } = controle;
+  const { regle_calcul, requete_resultat, libelles, colonnes, mesures, anomalies, en_attente, avant } = controle;
 
   const typesParMesure = new Map();
   for (const a of [...anomalies, ...en_attente]) {
@@ -112,17 +112,6 @@ export default function OngletPreuve({ controle, groupe }) {
           </table>
         </div>
       </details>
-
-      <aside className="limites" aria-labelledby="titre-limites">
-        <p id="titre-limites" className="limites-titre">
-          Ce que ce contrôle ne peut pas détecter
-        </p>
-        <ul>
-          {limites.map((l) => (
-            <li key={l}>{l}</li>
-          ))}
-        </ul>
-      </aside>
     </>
   );
 }

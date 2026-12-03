@@ -38,8 +38,10 @@ export const configDetective = {
 
   // Ce que le contrôle ne peut PAS détecter (l'honnêteté renforce la confiance)
   limites: [
-    'Une valeur plausible mais fausse (par exemple 55 au lieu de 45) respecte toutes les règles : elle n’est pas détectée.',
-    'Deux mesures en double dont une valeur diffère légèrement ne sont pas reconnues comme doublon.',
-    'Une mesure qui n’a jamais été transmise reste invisible : le contrôle ne vérifie que les données présentes.',
+    'Une valeur plausible mais fausse (par exemple 55 au lieu de 45) passe toutes les règles.',
+    'Une erreur systématique de capteur (toutes ses mesures décalées) n’est pas détectée.',
+    'Une mesure absente en entier (aucune ligne dans la base) n’est pas détectée.',
+    'La source elle-même peut être erronée : le contrôle vérifie la cohérence, pas la vérité.',
+    'Le contrôle propose, c’est l’humain qui décide.',
   ],
 };

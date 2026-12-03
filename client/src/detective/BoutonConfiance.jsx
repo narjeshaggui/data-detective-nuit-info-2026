@@ -30,9 +30,15 @@ export default function BoutonConfiance({ detective }) {
         {nb ? '!' : '✓'}
       </span>
       <div className="confiance-texte">
-        <p className="confiance-titre">{nb ? pluriel(nb, 'anomalie détectée', 'anomalies détectées') : 'Aucune anomalie détectée'}</p>
+        <p className="confiance-titre">
+          {nb
+            ? pluriel(nb, 'anomalie détectée', 'anomalies détectées')
+            : `Aucune anomalie détectée (${pluriel(controle.nb_regles, 'règle')})`}
+        </p>
         <p>
-          {nb ? 'Ce résultat n’est peut-être pas fiable.' : 'Les données respectent toutes les règles de contrôle.'}
+          {nb
+            ? 'Ce résultat n’est peut-être pas fiable.'
+            : 'Cela ne prouve pas que les données sont justes : voir « Limites du contrôle » dans l’onglet Anomalies.'}
           {attente > 0 && ` ${pluriel(attente, 'mesure')} laissée${attente > 1 ? 's' : ''} à vérifier.`}
         </p>
       </div>

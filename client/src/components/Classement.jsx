@@ -45,7 +45,7 @@ export default function Classement({ classement, detective }) {
               ? { classe: 'statut-alerte', texte: pluriel(nb, 'anomalie') }
               : attente
                 ? { classe: 'statut-info', texte: 'À vérifier' }
-                : { classe: 'statut-ok', texte: 'Fiable' };
+                : { classe: 'statut-ok', texte: `Aucune anomalie détectée (${pluriel(detective.controle.nb_regles, 'règle')})` };
 
           return (
             <li key={l.mer}>

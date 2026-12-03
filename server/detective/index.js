@@ -115,6 +115,7 @@ export function creerDetective({ pool, config }) {
       libelles: config.libelles,
       colonnes: config.colonnes,
       limites: config.limites,
+      nb_regles: regles.length,
       mesures,
       anomalies,
       en_attente: enAttente.map((a) => ({ ...a, decision: motifParMesure.get(a.mesure_id) ?? null })),
