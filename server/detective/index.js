@@ -9,13 +9,16 @@
 //  GET  /journal/verifier    recalcule la chaîne d'empreintes
 //  GET  /corrections         dernière correction acceptée par groupe (badge « corrigé »)
 //  GET  /demo                le mode démo est-il actif ? (404 sinon ; DEMO_MODE=true dans .env)
-//  POST /demo/ajouter        « Essayez vous-même » : une mesure libre { sea, date, index }
+//  POST /demo/ajouter        « Essayez vous-même » : une ligne saisie librement (config.preparerEssai)
 //  POST /demo/injecter       ajoute un cas simulé (doublon, manquante, incohérente)
 //  POST /demo/reinitialiser  retire les cas simulés et les décisions de démo
+//
+//  config.table : ce que le contrôle LIT (une table ou une vue) ;
+//  config.tableEcriture : où les décisions écrivent le statut (par défaut, la même).
 // =====================================================================
 import express from 'express';
 import { randomInt } from 'node:crypto';
-import { construireRegles } from './regles.js';
+import { construireRegles, ref } from './regles.js';
 import { HASH_INITIAL, VERROU_JOURNAL, calculerHash, empreinteDonnees, verifierChaine } from './journal.js';
 import { ident } from './sql.js';
 
@@ -25,15 +28,21 @@ const ORDRE_TYPES = { doublon: 0, manquante: 1, incoherente: 2 };
 // suspecte : simple soupçon — jamais de correction proposée, seulement « laisser à vérifier »
 const ORDRE_GRAVITE = { certaine: 0, suspecte: 1 };
 const estCertaine = (a) => a.gravite === 'certaine';
+// Identifiants entiers ou UUID : on compare toujours leur texte
+const memeId = (a, b) => String(a) === String(b);
 
 export function creerDetective({ pool, config }) {
   const router = express.Router();
   const T = ident(config.table);
+  const W = ident(config.tableEcriture ?? config.table);
   const ID = ident(config.id);
+  const ORDRE = ident(config.ordre ?? config.id);
   const G = ident(config.groupe);
   const V = ident(config.valeur);
   const regles = construireRegles(config);
   const R = config.resultat;
+  const el = config.libelles?.element ?? 'mesure';
+  const El = el[0].toUpperCase() + el.slice(1);
 
   // ---------------------------------------------------------------
   // Le résultat, calculé par la fonction DE L'APPLICATION
@@ -44,7 +53,7 @@ export function creerDetective({ pool, config }) {
   }
 
   async function lireMesures() {
-    const { rows } = await pool.query(`SELECT * FROM ${T} ORDER BY ${ID}`);
+    const { rows } = await pool.query(`SELECT * FROM ${T} ORDER BY ${ORDRE}, ${ID}`);
     return rows.map((r) => ({
       id: r[config.id],
       groupe: r[config.groupe],
@@ -115,7 +124,7 @@ export function creerDetective({ pool, config }) {
 
   const fr = (n) => n.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const texteLigne = (groupe, l) =>
-    l ? `${groupe} : ${fr(l.valeur)} (rang ${l.rang}, ${l.nb} mesures)` : `${groupe} : absente du classement`;
+    l ? `${groupe} : ${fr(l.valeur)} (rang ${l.rang}, ${l.nb} ${el}${l.nb > 1 ? 's' : ''})` : `${groupe} : absent du classement`;
 
   // ---------------------------------------------------------------
   // Vérification (lancée UNIQUEMENT à la demande de l'utilisateur)
@@ -182,7 +191,7 @@ export function creerDetective({ pool, config }) {
     // On revérifie côté serveur que l'anomalie existe toujours : on ne fait pas confiance au client.
     const mesures = await lireMesures();
     const { aTraiter } = await detecter(mesures);
-    const anomalie = aTraiter.find((a) => a.type === type && a.mesure_id === Number(mesure_id));
+    const anomalie = aTraiter.find((a) => a.type === type && memeId(a.mesure_id, mesure_id));
     if (!anomalie) return res.status(409).json({ erreur: "Cette anomalie n'existe plus ou a déjà été traitée." });
     if (!estCertaine(anomalie) && decision === 'acceptee') {
       return res.status(400).json({ erreur: 'Un soupçon ne peut pas être corrigé automatiquement : laissez-le à vérifier.' });
@@ -199,7 +208,7 @@ export function creerDetective({ pool, config }) {
       await client.query('SELECT pg_advisory_xact_lock($1)', [VERROU_JOURNAL]);
 
       // Sous le verrou, la mesure doit toujours être à traiter (deux clics simultanés = une seule décision)
-      const { rows: [actuelle] } = await client.query(`SELECT statut FROM ${T} WHERE ${ID} = $1`, [anomalie.mesure_id]);
+      const { rows: [actuelle] } = await client.query(`SELECT statut FROM ${W} WHERE ${ID} = $1`, [anomalie.mesure_id]);
       if (actuelle?.statut !== 'valide') {
         await client.query('ROLLBACK');
         return res.status(409).json({ erreur: 'Cette anomalie vient d’être traitée par quelqu’un d’autre.' });
@@ -208,7 +217,7 @@ export function creerDetective({ pool, config }) {
       const { rows: [dernier] } = await client.query(
         'SELECT numero, hash FROM detective_decisions ORDER BY numero DESC LIMIT 1',
       );
-      // Les données sur lesquelles la décision s'appuie (mesures prises en compte à cet instant)
+      // Les données sur lesquelles la décision s'appuie (lignes prises en compte à cet instant)
       const { rows: considerees } = await client.query(
         `SELECT ${ID} AS id, ${V} AS valeur FROM ${T} WHERE statut <> 'ignoree' ORDER BY ${ID}`,
       );
@@ -240,8 +249,8 @@ export function creerDetective({ pool, config }) {
          ligne.avant, ligne.apres, ligne.decision, ligne.motif, ligne.date, ligne.hash_precedent, hash,
          ligne.empreinte_donnees],
       );
-      // On ne supprime jamais : la mesure change seulement de statut (la preuve reste)
-      await client.query(`UPDATE ${T} SET statut = $1 WHERE ${ID} = $2`, [
+      // On ne supprime jamais : la ligne change seulement de statut (la preuve reste)
+      await client.query(`UPDATE ${W} SET statut = $1 WHERE ${ID} = $2`, [
         decision === 'acceptee' ? 'ignoree' : 'a_verifier',
         anomalie.mesure_id,
       ]);
@@ -289,123 +298,106 @@ export function creerDetective({ pool, config }) {
 
   router.get('/demo', (req, res) => res.json({ actif: true }));
 
-  // Colonnes de la table, sauf l'identifiant et les colonnes du module
+  // Colonnes de la table d'écriture, sauf l'identifiant, les colonnes du module et celles exclues de la copie
   async function colonnesCopiables() {
+    const exclues = [config.id, 'statut', 'origine', ...(config.copie?.exclues ?? [])];
     const { rows } = await pool.query(
-      `SELECT column_name, data_type FROM information_schema.columns
-       WHERE table_schema = current_schema() AND table_name = $1
-         AND column_name NOT IN ($2, 'statut', 'origine')
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = $1 AND NOT (column_name = ANY($2::text[]))
        ORDER BY ordinal_position`,
-      [config.table, config.id],
+      [config.tableEcriture ?? config.table, exclues],
     );
-    return rows.map((c) => ({ nom: ident(c.column_name), type: c.data_type }));
+    return rows.map((c) => ident(c.column_name));
   }
 
-  // « Essayez vous-même » : le jury saisit librement une mer, une date et une valeur.
-  // Les autres colonnes (station, coordonnées…) sont reprises d'une mesure réelle de la
-  // même mer — de la même date si possible — pour qu'un vrai doublon soit reconnu.
-  router.post('/demo/ajouter', async (req, res) => {
-    const { sea, date, index } = req.body ?? {};
-    const mer = typeof sea === 'string' ? sea.trim() : '';
-    if (!mer || mer.length > 100) {
-      return res.status(400).json({ erreur: 'La mer est obligatoire (100 caractères max).' });
-    }
-    const jour = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00Z`) : null;
-    if (!jour || Number.isNaN(jour.getTime()) || jour.toISOString().slice(0, 10) !== date) {
-      return res.status(400).json({ erreur: 'Date invalide : format AAAA-MM-JJ attendu.' });
-    }
-    // Vide = valeur manquante (pour tester cette règle). Hors bornes autorisé (règle « impossible »).
-    const vide = index === null || index === undefined || index === '';
-    const valeur = vide ? null : Number(index);
-    if (!vide && (typeof index === 'boolean' || !Number.isFinite(valeur))) {
-      return res.status(400).json({ erreur: 'La valeur doit être un nombre, ou rester vide.' });
-    }
-
-    if (!config.date) return res.status(500).json({ erreur: 'Colonne de date absente de la configuration.' });
-    const D = ident(config.date);
-    const colonnes = await colonnesCopiables();
-    const typeValeur = colonnes.find((c) => c.nom === V)?.type;
-    if (valeur !== null && ['integer', 'smallint', 'bigint'].includes(typeValeur) && !Number.isInteger(valeur)) {
-      return res.status(400).json({ erreur: `Le ${config.valeur} doit être un nombre entier.` });
-    }
-
-    const { rows: [modele] } = await pool.query(
-      `SELECT * FROM ${T} WHERE ${G} = $1 AND origine = 'reelle'
-       ORDER BY (${D} = $2::date) DESC, ${ID} LIMIT 1`,
-      [mer, date],
+  // Une ligne simulée doit avoir un identifiant : SERIAL s'en charge, un UUID sans défaut est tiré ici
+  async function nouvelIdentifiant() {
+    const { rows: [c] } = await pool.query(
+      `SELECT data_type, column_default FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2`,
+      [config.tableEcriture ?? config.table, config.id],
     );
-    const autres = colonnes.map((c) => c.nom).filter((n) => ![G, V, D].includes(n));
-    const noms = [G, V, D, ...autres];
-    const valeurs = [mer, valeur, date, ...autres.map((n) => modele?.[n] ?? null)];
+    return c?.data_type === 'uuid' && !c.column_default ? 'gen_random_uuid()' : null;
+  }
 
+  // Valeur refusée par la base (texte trop long, nombre ou date hors du type de la colonne) → 400
+  const ERREURS_SAISIE = ['22001', '22003', '22007', '22008', '22P02'];
+
+  // « Essayez vous-même » : le jury saisit librement une ligne ; l'application (config.preparerEssai)
+  // la traduit en colonnes de sa table. Les valeurs impossibles sont acceptées : le contrôle doit les trouver.
+  router.post('/demo/ajouter', async (req, res) => {
+    if (typeof config.preparerEssai !== 'function') {
+      return res.status(404).json({ erreur: '« Essayez vous-même » n’est pas configuré.' });
+    }
     try {
+      const essai = await config.preparerEssai(pool, req.body);
+      if (essai.erreur) return res.status(400).json({ erreur: essai.erreur });
+
+      const noms = Object.keys(essai.valeurs).map(ident);
+      const genId = await nouvelIdentifiant();
       const { rows: [nouvelle] } = await pool.query(
-        `INSERT INTO ${T} (${noms.join(', ')}, origine)
-         VALUES (${noms.map((_, i) => `$${i + 1}`).join(', ')}, 'simulation')
+        `INSERT INTO ${W} (${genId ? `${ID}, ` : ''}${noms.join(', ')}, origine)
+         VALUES (${genId ? `${genId}, ` : ''}${noms.map((_, i) => `$${i + 1}`).join(', ')}, 'simulation')
          RETURNING ${ID} AS id`,
-        valeurs,
+        Object.values(essai.valeurs),
       );
-      const reprise = modele ? ` ; autres champs repris de la mesure #${modele[config.id]}` : ' ; mer inconnue : autres champs vides';
       res.status(201).json({
         mesure_id: nouvelle.id,
-        groupe: mer,
-        description: `Mesure #${nouvelle.id} (${mer}, ${date}) : ${config.valeur} = ${valeur ?? 'vide'}${reprise}`,
+        groupe: essai.groupe,
+        description: `${El} ${ref(nouvelle.id)} (${essai.description})`,
       });
     } catch (e) {
-      // Texte trop long pour la colonne, ou valeur hors du type de la colonne
-      if (['22001', '22003', '22P02'].includes(e.code)) {
+      if (ERREURS_SAISIE.includes(e.code)) {
         return res.status(400).json({ erreur: `Valeur refusée par la base : ${e.message}` });
       }
       throw e;
     }
   });
 
+  // Les types de cas que l'application sait fabriquer (config.injections)
+  const typesInjectables = TYPES.filter((t) => config.injections?.[t]);
+
   router.post('/demo/injecter', async (req, res) => {
     const demande = req.body?.type ?? 'doublon';
-    if (![...TYPES, 'mystere'].includes(demande)) return res.status(400).json({ erreur: 'Type de cas inconnu.' });
-    // « Trouvez l'erreur » : type, mer et mesure tirés au hasard (le jury doit chercher)
+    if (![...typesInjectables, 'mystere'].includes(demande)) {
+      return res.status(400).json({ erreur: 'Type de cas inconnu.' });
+    }
+    // « Trouvez l'erreur » : type, groupe et ligne tirés au hasard (le jury doit chercher)
     const mystere = demande === 'mystere';
-    const type = mystere ? TYPES[randomInt(TYPES.length)] : demande;
+    const type = mystere ? typesInjectables[randomInt(typesInjectables.length)] : demande;
 
-    // Sinon on vise la 2e du classement : un doublon de sa plus forte mesure peut la faire passer 1ère
+    // Sinon on vise le 2e du classement : une copie de sa plus forte valeur peut le faire passer 1er
     const classement = await calculer([]);
     const cible = mystere ? classement[randomInt(classement.length || 1)] : (classement[1] ?? classement[0]);
     if (!cible) return res.status(409).json({ erreur: 'Aucune donnée dans la table.' });
 
     const { rows: [source] } = await pool.query(
-      `SELECT * FROM ${T}
+      `SELECT ${ID} AS id FROM ${T}
        WHERE ${G} = $1 AND statut = 'valide' AND origine = 'reelle' AND ${V} IS NOT NULL
-       ORDER BY ${mystere ? 'random()' : `${V} DESC, ${ID}`} LIMIT 1`,
+       ORDER BY ${mystere ? 'random()' : `${V} DESC, ${ORDRE}, ${ID}`} LIMIT 1`,
       [cible.groupe],
     );
-    if (!source) return res.status(409).json({ erreur: 'Aucune mesure réelle à copier.' });
+    if (!source) return res.status(409).json({ erreur: `Aucune ${el} réelle à copier.` });
 
-    const noms = (await colonnesCopiables()).map((c) => c.nom);
-    const valeurImpossible = (config.bornes?.[config.valeur]?.[1] ?? 100) * 2.5;
-    const selection = noms.map((n) => {
-      if (n !== V || type === 'doublon') return n;
-      return type === 'manquante' ? 'NULL' : String(valeurImpossible);
-    });
-
+    // Copie de la ligne source, avec les valeurs propres au cas simulé (expressions SQL de la configuration)
+    const { valeurs, description } = config.injections[type];
+    const remplacer = { ...(config.copie?.valeurs ?? {}), ...valeurs };
+    const noms = await colonnesCopiables();
+    const genId = await nouvelIdentifiant();
     const { rows: [nouvelle] } = await pool.query(
-      `INSERT INTO ${T} (${noms.join(', ')}, origine)
-       SELECT ${selection.join(', ')}, 'simulation' FROM ${T} WHERE ${ID} = $1
+      `INSERT INTO ${W} (${genId ? `${ID}, ` : ''}${noms.join(', ')}, origine)
+       SELECT ${genId ? `${genId}, ` : ''}${noms.map((n) => remplacer[n] ?? n).join(', ')}, 'simulation'
+       FROM ${W} WHERE ${ID} = $1
        RETURNING ${ID} AS id`,
-      [source[config.id]],
+      [source.id],
     );
 
-    const src = source[config.id];
-    const descriptions = {
-      doublon: `doublon de la mesure #${src}`,
-      manquante: `copie de la mesure #${src} sans ${config.valeur}`,
-      incoherente: `${config.valeur} = ${valeurImpossible}, une valeur impossible`,
-    };
     res.status(201).json({
       mesure_id: nouvelle.id,
       type,
       mystere,
       groupe: cible.groupe,
-      description: `Mesure #${nouvelle.id} (${cible.groupe}) : ${descriptions[type]}`,
+      description: `${El} ${ref(nouvelle.id)} (${cible.groupe}) : ${description.replace('{source}', ref(source.id))}`,
     });
   });
 
@@ -414,12 +406,16 @@ export function creerDetective({ pool, config }) {
     try {
       await client.query('BEGIN');
       await client.query('TRUNCATE detective_decisions RESTART IDENTITY');
-      await client.query(`DELETE FROM ${T} WHERE origine = 'simulation'`);
-      await client.query(`UPDATE ${T} SET statut = 'valide' WHERE statut <> 'valide'`);
-      await client.query(
-        `SELECT setval(pg_get_serial_sequence($1, $2), (SELECT COALESCE(MAX(${ID}), 0) + 1 FROM ${T}), false)`,
-        [config.table, config.id],
-      );
+      await client.query(`DELETE FROM ${W} WHERE origine = 'simulation'`);
+      await client.query(`UPDATE ${W} SET statut = 'valide' WHERE statut <> 'valide'`);
+      // Identifiants SERIAL : la prochaine ligne simulée reprend le même numéro (rien à faire pour un UUID)
+      const { rows: [seq] } = await client.query('SELECT pg_get_serial_sequence($1, $2) AS nom', [
+        config.tableEcriture ?? config.table,
+        config.id,
+      ]);
+      if (seq?.nom) {
+        await client.query(`SELECT setval($1, (SELECT COALESCE(MAX(${ID}), 0) + 1 FROM ${W}), false)`, [seq.nom]);
+      }
       await client.query('COMMIT');
       res.json({ ok: true });
     } catch (e) {

@@ -1,7 +1,7 @@
 // =====================================================================
-//  Serveur de l'application « Mers polluées »
-//  (représente l'application du sujet national, sur laquelle on branche
-//   le module Data Detective)
+//  Serveur de démonstration sur la base de NEPTUNE (projet national) :
+//  il affiche l'indice de pollution des spots, calculé sur les vraies tables
+//  de Neptune (spots, surf_sessions), et y branche le module Data Detective.
 // =====================================================================
 import express from 'express';
 import pg from 'pg';

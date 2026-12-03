@@ -1,14 +1,47 @@
 -- =====================================================================
---  Module Data Detective : ajouts à la base de l'application.
---  ⚠️ Uniquement des AJOUTS : aucune colonne ni donnée existante n'est supprimée.
---  À lancer une fois sur la base de l'équipe au moment de l'intégration
---  (adapter « mesures » si leur table porte un autre nom).
+--  Module Data Detective : ajouts à la base de Neptune.
+--  ⚠️ Uniquement des AJOUTS : aucune colonne ni donnée existante n'est supprimée
+--  ou modifiée. À lancer une fois sur la base de l'équipe (après resultat-indice.sql).
+--  Côté Neptune, ce sera une migration Prisma additive (voir CHECKLIST-JURY.md).
 -- =====================================================================
 
 -- statut  : 'valide' | 'ignoree' (correction acceptée) | 'a_verifier' (laissée à vérifier)
 -- origine : 'reelle' | 'simulation' (ajoutée par « Injecter une anomalie » pendant la démo)
-ALTER TABLE mesures ADD COLUMN IF NOT EXISTS statut  VARCHAR(20) NOT NULL DEFAULT 'valide';
-ALTER TABLE mesures ADD COLUMN IF NOT EXISTS origine VARCHAR(20) NOT NULL DEFAULT 'reelle';
+ALTER TABLE surf_sessions ADD COLUMN IF NOT EXISTS statut  VARCHAR(20) NOT NULL DEFAULT 'valide';
+ALTER TABLE surf_sessions ADD COLUMN IF NOT EXISTS origine VARCHAR(20) NOT NULL DEFAULT 'reelle';
+
+-- ---------------------------------------------------------------------
+-- Ce que le contrôle LIT : les sessions prises en compte par l'indice
+-- (les sessions rejetées par la modération de Neptune n'en font pas partie),
+-- avec le spot, le surfeur et le score en clair. Lecture seule : les décisions
+-- écrivent dans surf_sessions.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE VIEW detective_sessions AS
+SELECT s.id,
+       sp.name || ' (' || sp.city || ')'                AS spot,
+       score_pollution(s.pollution_level)               AS score,
+       u.display_name                                   AS surfeur,
+       to_char(s.started_at AT TIME ZONE sp.timezone, 'YYYY-MM-DD HH24:MI') AS debut_local,
+       CASE s.pollution_level
+         WHEN 'none' THEN 'aucune' WHEN 'low' THEN 'faible'
+         WHEN 'moderate' THEN 'modérée' WHEN 'high' THEN 'forte'
+       END                                              AS niveau,
+       -- NULL = information manquante : un niveau de pollution sans aucun type
+       CASE
+         WHEN COALESCE(cardinality(s.pollution_types), 0) > 0 THEN
+           (SELECT string_agg(CASE t WHEN 'debris' THEN 'déchets' WHEN 'chemical' THEN 'chimique'
+                                     WHEN 'bacteriological' THEN 'bactériologique' END, ', ')
+            FROM unnest(s.pollution_types) AS t)
+         WHEN s.pollution_level = 'none' THEN 'aucun'
+       END                                              AS types_pollution,
+       EXTRACT(EPOCH FROM s.started_at) / 60            AS debut_en_minutes,
+       s.user_id, s.spot_id, s.started_at, s.ended_at, s.duration_minutes,
+       s.pollution_level, s.pollution_types, s.review_status, s.created_at,
+       s.statut, s.origine
+FROM surf_sessions s
+JOIN spots sp     ON sp.id = s.spot_id
+LEFT JOIN users u ON u.id = s.user_id
+WHERE s.review_status <> 'rejected';
 
 -- Historique des décisions. Chaque ligne est signée (HMAC-SHA256, secret côté serveur)
 -- et contient la signature de la précédente : toute modification après coup casse la
@@ -17,11 +50,11 @@ CREATE TABLE IF NOT EXISTS detective_decisions (
     id              SERIAL PRIMARY KEY,
     numero          INTEGER      NOT NULL UNIQUE,  -- position dans la chaîne : 1, 2, 3…
     utilisateur     VARCHAR(60)  NOT NULL,
-    mesure_id       INTEGER      REFERENCES mesures(id),
-    groupe          VARCHAR(100),          -- ex. la mer concernée
-    type            VARCHAR(20),           -- 'doublon' | 'manquante' | 'incoherente'
+    mesure_id       UUID         REFERENCES surf_sessions(id),  -- la session concernée
+    groupe          VARCHAR(220),          -- le spot concerné, ex. « Grande Plage (Biarritz) »
+    type            VARCHAR(20),           -- 'doublon' | 'manquante' | 'incoherente' | 'quasi_doublon'
     regle           TEXT,                  -- la règle appliquée, en clair
-    description     TEXT,                  -- ex. « Mesure #14 : doublon de la mesure #1 »
+    description     TEXT,                  -- ex. « Session #3f2a9c1e : doublon de la session #a1b2c3d4 »
     avant           TEXT,                  -- résultat avant correction
     apres           TEXT,                  -- résultat estimé après correction
     decision        VARCHAR(20),           -- 'acceptee' | 'a_verifier'
@@ -29,10 +62,5 @@ CREATE TABLE IF NOT EXISTS detective_decisions (
     date            TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     hash_precedent  CHAR(64)     NOT NULL,
     hash            CHAR(64)     NOT NULL,
-    empreinte_donnees CHAR(64)              -- SHA-256 des mesures « id:valeur » au moment de la décision
+    empreinte_donnees CHAR(64)              -- SHA-256 des sessions « id:score » au moment de la décision
 );
-
--- Bases déjà migrées avec une version précédente du module (ajouts seulement)
-ALTER TABLE detective_decisions ADD COLUMN IF NOT EXISTS numero INTEGER;
-ALTER TABLE detective_decisions ADD COLUMN IF NOT EXISTS empreinte_donnees CHAR(64);
-CREATE UNIQUE INDEX IF NOT EXISTS detective_decisions_numero_unique ON detective_decisions (numero);

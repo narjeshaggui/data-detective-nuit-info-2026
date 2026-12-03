@@ -26,11 +26,17 @@ export const VERROU_JOURNAL = 7_254_001;
 
 /**
  * Empreinte des données sur lesquelles la décision s'appuie :
- * SHA-256 de la liste « id:valeur » (triée par id) des mesures prises en compte.
+ * SHA-256 de la liste « id:valeur » (triée par id) des lignes prises en compte.
+ * Identifiants entiers : tri numérique ; UUID : tri du texte (indépendant de la langue).
  */
+const parId = (a, b) =>
+  typeof a.id === 'number' && typeof b.id === 'number'
+    ? a.id - b.id
+    : String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+
 export function empreinteDonnees(mesures) {
   const lignes = [...mesures]
-    .sort((a, b) => Number(a.id) - Number(b.id))
+    .sort(parId)
     .map((m) => `${m.id}:${m.valeur ?? 'null'}`);
   return empreinte(lignes.join('\n'));
 }
