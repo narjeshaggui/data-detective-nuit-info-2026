@@ -1,5 +1,9 @@
 # Nuit de l'Info 2026 : où on en est (défi Data Detective)
 
+> **⚠️ Mise à jour du 4 décembre :** ce résumé décrit l'ancienne version (classement des mers, 13 mesures).
+> Le module tourne maintenant sur **la base de Neptune** (spots, sessions de surf, indice de pollution des
+> spots). À jour : **README.md** (lancement, démo, réponses) et **CHECKLIST-JURY.md** (état et reste à faire).
+
 **Sujet national :** pollution (classement des mers polluées)
 **Défi choisi :** *Data Detective : peut-on faire confiance à ce résultat ?* (BGH Experts & Conseils)
 **Stack :** PostgreSQL 17, Express 5, React 19 + Vite. Node-RED est prévu, mais son rôle reste à décider.

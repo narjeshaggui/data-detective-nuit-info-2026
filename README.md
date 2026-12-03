@@ -1,10 +1,11 @@
-﻿# 🌊 Mers polluées — module « Data Detective »
+﻿# 🌊 Neptune — module « Data Detective »
 
 Défi **Data Detective : peut-on faire confiance à ce résultat ?** (BGH Experts & Conseils, Nuit de l'Info 2026).
 
-Sur un résultat affiché par l'application (le classement des mers polluées), un bouton
-**« Peut-on faire confiance à ce résultat ? »** montre d'où vient le chiffre, détecte les problèmes
-de données, affiche le résultat corrigé à côté du résultat actuel, et laisse un humain accepter ou
+Le module tourne sur **la base du projet national Neptune** (tables `users`, `spots`, `surf_sessions`, DDL
+identique à leurs migrations). Sur un résultat calculé à partir de ces données, l'**indice de pollution des
+spots**, un bouton **« Peut-on faire confiance à ce résultat ? »** montre d'où vient le chiffre, détecte les
+problèmes de données, affiche le résultat corrigé à côté du résultat actuel, et laisse un humain accepter ou
 non la correction, avec un motif enregistré.
 
 > *Le système détecte et explique. L'humain décide. Tout est enregistré.*
@@ -15,8 +16,8 @@ PostgreSQL 17 · Node.js + Express 5 · React + Vite
 
 ## Lancer le projet
 
-Prérequis : Node.js 20.6 ou plus (testé avec 24), PostgreSQL 17. Si `psql` n'est pas reconnu, utiliser
-`& "C:\Program Files\PostgreSQL\17\bin\psql.exe"` à la place.
+Prérequis : Node.js 20.6 ou plus (testé avec 24), PostgreSQL 13 ou plus (testé avec 17). Si `psql` n'est
+pas reconnu, utiliser `& "C:\Program Files\PostgreSQL\17\bin\psql.exe"` à la place.
 
 ```powershell
 # 1. Créer la base (ou tout remettre à zéro ; fonctionne même si l'API tourne)
@@ -35,81 +36,95 @@ npm install
 npm run dev                 # http://localhost:5173
 ```
 
+## Les données : celles de Neptune
+
+| Fichier | Contenu |
+|---|---|
+| `db/neptune-schema.sql` | `users`, `spots`, `surf_sessions` : copie exacte du DDL des migrations Prisma de Neptune (branche `dev`), enums compris. Rien n'y est modifié. |
+| `db/resultat-indice.sql` | `score_pollution(niveau)` : aucune = 0, faible = 1, modérée = 2, forte = 3. **Seule** définition du score, utilisée par le résultat et par le contrôle. |
+| `db/migration-detective.sql` | Ajouts du module, **additifs** : colonnes `statut` / `origine` sur `surf_sessions`, vue `detective_sessions` (lecture), table `detective_decisions` (historique). |
+| `db/neptune-seed.sql` | Les 42 spots officiels de Neptune (`prisma/seed-data/spots.json`), 4 surfeurs fictifs, 18 sessions **correctes** (cohérentes avec la validation de l'entité `SurfSession`). |
+| `db/demo-falsifier.sql` | Modification manuelle de l'historique (pour la démo). |
+
+**Le résultat contrôlé** : indice d'un spot = moyenne des scores de ses sessions, hors sessions rejetées par
+la modération (`review_status = 'rejected'`) et sessions écartées par une correction acceptée.
+
 ## Architecture : l'application + un module à brancher
 
 ```
 server/
-├── index.js               l'application (son API) + 1 ligne pour brancher le module
-├── resultat.js            LA fonction de calcul du résultat (utilisée par l'app ET par la simulation)
-├── detective.config.js    configuration du module pour cette table (seul fichier à adapter)
+├── index.js               l'API (le résultat) + 1 ligne pour brancher le module
+├── resultat.js            LA fonction de calcul de l'indice (utilisée par l'app ET par la simulation)
+├── detective.config.js    configuration du module pour Neptune (seul fichier à adapter)
 └── detective/             le module, indépendant de l'application
     ├── index.js           routes /api/detective/...
     ├── regles.js          3 règles certaines (doublon, manquante, impossible) + 1 suspecte (doublon probable) → SQL
     ├── journal.js         historique signé HMAC-SHA256 + empreinte des données
     └── sql.js             validation des noms de colonnes
-test/detective.test.js     4 tests (npm test) dans un schéma PostgreSQL dédié
+test/detective.test.js     4 tests (npm test) sur le schéma Neptune, dans un schéma PostgreSQL dédié
 
 client/src/
-├── App.jsx, components/   l'application (en-tête, classement)
+├── App.jsx, components/   la page (en-tête, classement des spots)
 └── detective/             le module : bouton, panneau, onglets, badge, limites, outils de démo
-
-db/
-├── setup.sql              crée la base de démonstration
-├── migration-detective.sql ajouts du module à une base existante (colonnes statut/origine + historique)
-├── seed.sql               13 mesures correctes
-└── demo-falsifier.sql     modification manuelle de l'historique (pour la démo)
 ```
 
-### Intégrer le module dans l'application de l'équipe
+Le module **lit** la vue `detective_sessions` (spot, surfeur, score et heure locale en clair) et **écrit**
+seulement dans `surf_sessions` (le statut d'une session, et les cas simulés de la démo).
 
-1. Lancer `db/migration-detective.sql` sur leur base (uniquement des ajouts).
-2. Copier `server/detective/` et adapter `detective.config.js` (table, colonnes, fonction de calcul).
-3. Ajouter dans leur serveur : `app.use('/api/detective', creerDetective({ pool, config }))`.
-4. Copier `client/src/detective/` et, dans leur page : `useDetective()`, `<BoutonConfiance>` à côté du
-   résultat, `<PanneauDetective>`, `<BadgeCorrige>`, `<OutilsDemo>`, `<ToastDetective>`.
+### Les règles, sur les vraies colonnes de Neptune
+
+| Règle | Gravité | Condition |
+|---|---|---|
+| Doublon | certaine | même `user_id`, `spot_id`, `started_at`, `ended_at`, `pollution_level`, `pollution_types` (formulaire envoyé deux fois) |
+| Donnée manquante | certaine | un niveau de pollution signalé sans aucun `pollution_types` |
+| Valeur impossible | certaine | `duration_minutes` hors de 1–720, `started_at` dans le futur, `duration_minutes` ≠ fin − début, niveau « aucune » avec des types (les limites de la validation de `SurfSession`) |
+| Doublon probable | suspecte | même surfeur, même spot, débuts à moins de 10 minutes |
 
 ## Ce que demande le jury, et où c'est
 
 | Exigence | Dans l'application |
 |---|---|
-| Consulter les données sources ou la règle de calcul | Onglet **Preuve** : règle, calcul complet `(78 + 60 + 52 + 58) = 248 ÷ 4 = 62,0`, requête SQL réellement exécutée, données sources |
-| Rejouer une incohérence et comparer avant / après | **Injecter une anomalie** ou **Essayez vous-même** (en-tête), puis onglets **Anomalies** et **Avant / après** (valeur, rang et nombre de mesures) |
+| Consulter les données sources ou la règle de calcul | Onglet **Preuve** : règle, calcul complet `(3 + 2 + 1 + 0) = 6 ÷ 4 = 1,5`, requête SQL réellement exécutée, sessions sources (surfeur, début, durée, niveau, types) |
+| Rejouer une incohérence et comparer avant / après | **Injecter une anomalie** ou **Essayez vous-même** (en-tête), puis onglets **Anomalies** et **Avant / après** (valeur, rang et nombre de sessions) |
 | Accepter la correction ou laisser à vérifier, choix et motif consultables | Boutons sur chaque anomalie (nom + motif obligatoires), onglet **Historique** |
 
 ## Principes
 
 - **La vérification est demandée par l'utilisateur** : à l'ouverture, seul le résultat est affiché.
-- **Une seule formule** : le résultat corrigé est calculé par la même fonction (`resultat.js`) que le résultat affiché, en écartant des mesures via le paramètre `$1`.
+- **Une seule formule** : le résultat corrigé est calculé par la même fonction (`resultat.js`) que le résultat affiché, en écartant des sessions via le paramètre `$1`. Le score vient d'une seule fonction SQL (`score_pollution`).
 - **La requête affichée est celle qui s'exécute.**
 - **Vérifier ne modifie rien** : seule une décision écrit dans la base.
-- **On ne supprime jamais** : une mesure corrigée passe au statut `ignoree` ; la preuve reste.
-- **Historique « tamper-evident »** : chaque décision est signée en HMAC-SHA256 avec `JOURNAL_SECRET` (dans `.env`, jamais dans la base) et contient la signature de la précédente, un numéro de séquence unique et l'empreinte SHA-256 des données au moment de la décision. Une modification, suppression ou insertion faite après coup dans la base est **détectée** par « Vérifier l'historique ». L'accès à la base seul ne suffit pas pour recalculer des signatures valides. Elle n'est pas *empêchée* : quelqu'un qui a le secret ET la base pourrait tout refaire.
+- **On ne supprime jamais** : une session corrigée passe au statut `ignoree` ; la preuve reste.
+- **Ajouts seulement** sur le schéma de Neptune : aucune colonne existante n'est modifiée.
+- **Historique « tamper-evident »** : chaque décision est signée en HMAC-SHA256 avec `JOURNAL_SECRET` (dans `.env`, jamais dans la base) et contient la signature de la précédente, un numéro de séquence unique et l'empreinte SHA-256 des données au moment de la décision. Une modification, suppression ou insertion faite après coup dans la base est **détectée** par « Vérifier l'historique ». Elle n'est pas *empêchée* : quelqu'un qui a le secret ET la base pourrait tout refaire.
 - **Pas de fourche dans la chaîne** : chaque décision est écrite dans une transaction qui prend `pg_advisory_xact_lock` ; deux clics simultanés donnent une seule décision.
 - **Détection par règles explicites, sans IA** : un outil sur la confiance doit être prévisible.
-- **Deux niveaux de gravité** : une anomalie *certaine* (doublon exact, donnée manquante, valeur impossible) propose une correction ; un *soupçon* (doublon probable, à 1 point près) ne propose jamais de correction, seulement « laisser à vérifier », et ne change jamais le classement.
+- **Deux niveaux de gravité** : une anomalie *certaine* propose une correction ; un *soupçon* (doublon probable) ne propose jamais de correction, seulement « laisser à vérifier », et ne change jamais le classement.
 - **Honnêteté** : jamais « fiable » ; on affiche « Aucune anomalie détectée (N règles) » et un bloc « Limites du contrôle » (onglet Anomalies) dit ce que les règles ne voient pas.
-- **Fragilité visible** : chaque moyenne indique « basé sur N mesures », et l'avant / après montre le changement (ex. 5 → 4).
+- **Fragilité visible** : chaque indice indique « basé sur N sessions », et l'avant / après montre le changement (ex. 5 → 4).
 
 ## Scénario de démo (2 minutes)
 
 Avant de commencer : **Réinitialiser** (pastille « Mode démo »). L'état de départ est toujours le même
-(13 mesures, aucune décision ; la mesure injectée porte toujours le n°14).
+(18 sessions, aucune décision). Les identifiants sont des UUID comme dans Neptune : on les affiche en
+version courte (`#3f2a9c1e`).
 
-1. **(10 s)** Le classement : Mer Noire 1ère (63,0), Méditerranée 2e (62,0). « Voici ce que l'application dit à l'utilisateur. »
+1. **(10 s)** Le classement : La Barre (Anglet) 1er (1,6), Grande Plage (Biarritz) 2e (1,5). « Voici ce que Neptune dit aux surfeurs. »
 2. **(10 s)** **Vérifier ce résultat** → « Aucune anomalie détectée (4 règles) ». « Ce n'est pas une garantie : les limites du contrôle sont affichées. »
-3. **(20 s)** Onglet **Preuve** : le calcul `(78 + 60 + 52 + 58) = 248 ÷ 4 = 62,0`. Survoler le **78** : la mesure source (Golfe de Gabès) s'allume. La requête exécutée.
-4. **(15 s)** **Mode démo → Un doublon → Injecter une anomalie**. La Méditerranée passe 1ère avec 65,2 : le classement change.
-5. **(20 s)** Onglet **Anomalies** : lire la phrase « Pourquoi le chiffre change ? ». Puis activer **Aperçu corrigé** sur le classement : les mers échangent leur place sous les yeux du jury (rien n'est enregistré).
-6. **(15 s)** Votre nom, motif « Saisie en double » → **Accepter la correction**. Le classement affiche « corrigé (décision n°1) ».
+3. **(20 s)** Onglet **Preuve** : le calcul `(3 + 2 + 1 + 0) = 6 ÷ 4 = 1,5`. Survoler le **3** : la session source (Léa, 14/11 9 h, niveau forte) s'allume. La requête exécutée.
+4. **(15 s)** **Mode démo → Un doublon → Injecter une anomalie**. Grande Plage passe 1ère avec 1,8 : le classement change.
+5. **(20 s)** Onglet **Anomalies** : lire la phrase « Pourquoi le chiffre change ? ». Puis activer **Aperçu corrigé** sur le classement : les spots échangent leur place (rien n'est enregistré).
+6. **(15 s)** Votre nom, motif « Formulaire envoyé deux fois » → **Accepter la correction**. Le classement affiche « corrigé (décision n°1) ».
 7. **(10 s)** Onglet **Historique** : auteur, règle, avant → après, motif, empreinte.
 8. **(20 s)** Dans un terminal : `psql -U postgres -d pollution -f db/demo-falsifier.sql`, puis **Vérifier l'historique** → « chaîne rompue à la décision n°1 ».
 
-**Bonus « Trouvez l'erreur »** (30 s) : **Mode démo → Mystère : trouvez l'erreur → Injecter une anomalie**. Une anomalie est cachée au hasard, aucun indice n'est affiché. Le jury choisit son suspect dans les données sources, puis **Révéler**.
+**Bonus « Trouvez l'erreur »** (30 s) : **Mode démo → Mystère : trouvez l'erreur → Injecter une anomalie**. Une anomalie est cachée au hasard, aucun indice n'est affiché. Le jury choisit son suspect dans les sessions sources, puis **Révéler**.
 
-Si le jury demande « essayez un autre cas » : **Une valeur manquante** ou **Une valeur impossible**, puis **Injecter une anomalie**.
-Ou mieux, laisser le jury saisir lui-même : **Mode démo → Essayez vous-même** (mer, date, niveau). Exemples :
-Méditerranée / 2026-11-10 / 78 → doublon ; 79 → doublon probable (soupçon : pas de bouton « Accepter ») ; niveau vide → donnée manquante ; 250 → valeur impossible ;
-une date future → valeur impossible ; une valeur normale → aucune anomalie.
+Si le jury demande « essayez un autre cas » : **Une donnée manquante** ou **Une valeur impossible**, puis **Injecter une anomalie**.
+Ou mieux, laisser le jury saisir lui-même : **Mode démo → Essayez vous-même** (spot, début, durée, niveau, types).
+Les valeurs proposées reprennent une vraie session : envoyées telles quelles → doublon. Début décalé de 5 min →
+doublon probable (soupçon : pas de bouton « Accepter ») ; niveau sans aucun type → donnée manquante ;
+durée 0 ou plus de 720, ou début dans le futur → valeur impossible ; une session normale → aucune anomalie.
 
 Le mode démo n'existe que si `DEMO_MODE=true` dans `server/.env` (sinon les routes `/api/detective/demo/*`
 répondent 404 et les outils sont masqués) : « Réinitialiser » efface l'historique, il ne doit jamais être
@@ -120,8 +135,9 @@ actif dans l'application réelle.
 
 ### Réponses préparées
 
-- **Pourquoi ces règles ?** Les trois types de problèmes nommés par le défi : doublon, donnée manquante, valeur impossible. Les bornes viennent de la définition des données (indice 0–100, coordonnées GPS). Le doublon probable n'est qu'un soupçon : il ne corrige jamais rien.
+- **C'est vraiment la base de Neptune ?** Oui : `db/neptune-schema.sql` est le DDL de leurs migrations, sans modification, et les 42 spots viennent de leur fichier de seed. Nos ajouts sont additifs (`migration-detective.sql`).
+- **Pourquoi ces règles ?** Les trois types de problèmes nommés par le défi : doublon, donnée manquante, valeur impossible. Les limites sont celles que Neptune applique déjà à la saisie (durée 1–720 min, niveau « aucune » ⇔ aucun type) : le contrôle retrouve ce qui a contourné cette validation (import, écriture directe en base). Le doublon probable n'est qu'un soupçon : il ne corrige jamais rien.
 - **Votre historique, on peut le falsifier ?** On peut modifier la base, mais pas recalculer les signatures sans la clé du serveur : la falsification est détectée (démo, étape 8). Détectée, pas empêchée.
-- **Vos « 3 règles », ça prouve que les données sont justes ?** Non, et l'application le dit : voir « Limites du contrôle ».
+- **Vos « 4 règles », ça prouve que les données sont justes ?** Non, et l'application le dit : voir « Limites du contrôle ». Le niveau signalé reste un ressenti.
 - **Et si la valeur est légitime ?** C'est le rôle de « Laisser à vérifier » : rien n'est modifié, la décision et le motif sont tracés.
-- **Peut-il contrôler d'autres résultats ?** Oui : le module est configurable (`detective.config.js`) et les règles s'appliquent à n'importe quelle table.
+- **Peut-il contrôler d'autres résultats ?** Oui : le module est configurable (`detective.config.js`) et les règles s'appliquent à n'importe quelle table ou vue.
