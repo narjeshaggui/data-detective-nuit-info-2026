@@ -14,6 +14,7 @@
 //  POST /demo/reinitialiser  retire les cas simulés et les décisions de démo
 // =====================================================================
 import express from 'express';
+import { randomInt } from 'node:crypto';
 import { construireRegles } from './regles.js';
 import { HASH_INITIAL, VERROU_JOURNAL, calculerHash, empreinteDonnees, verifierChaine } from './journal.js';
 import { ident } from './sql.js';
@@ -85,12 +86,25 @@ export function creerDetective({ pool, config }) {
   function impact(groupe, avant, apres) {
     const a = avant.find((l) => l.groupe === groupe) ?? null;
     const b = apres.find((l) => l.groupe === groupe) ?? null;
+    // Les mers qui échangent leur place avec celle-ci (pour expliquer le changement en une phrase)
+    const position = (liste, g) => liste.findIndex((l) => l.groupe === g);
+    const croisements = { passe_devant: [], passe_derriere: [] };
+    if (a && b) {
+      for (const autre of avant) {
+        if (autre.groupe === groupe || position(apres, autre.groupe) < 0) continue;
+        const devantAvant = position(avant, groupe) < position(avant, autre.groupe);
+        const devantApres = position(apres, groupe) < position(apres, autre.groupe);
+        if (!devantAvant && devantApres) croisements.passe_devant.push(autre.groupe);
+        if (devantAvant && !devantApres) croisements.passe_derriere.push(autre.groupe);
+      }
+    }
     return {
       groupe,
       avant: a,
       apres: b,
       valeur_change: a?.valeur !== b?.valeur,
       ordre_change: avant.map((l) => l.groupe).join() !== apres.map((l) => l.groupe).join(),
+      ...croisements,
     };
   }
 
@@ -137,6 +151,7 @@ export function creerDetective({ pool, config }) {
       regle_calcul: config.regleCalcul,
       requete_resultat: config.requeteResultat,
       libelles: config.libelles,
+      etiquette: config.etiquette ?? null,
       colonnes: config.colonnes,
       limites: config.limites,
       nb_regles: regles.length,
@@ -346,18 +361,21 @@ export function creerDetective({ pool, config }) {
   });
 
   router.post('/demo/injecter', async (req, res) => {
-    const type = req.body?.type ?? 'doublon';
-    if (!TYPES.includes(type)) return res.status(400).json({ erreur: 'Type de cas inconnu.' });
+    const demande = req.body?.type ?? 'doublon';
+    if (![...TYPES, 'mystere'].includes(demande)) return res.status(400).json({ erreur: 'Type de cas inconnu.' });
+    // « Trouvez l'erreur » : type, mer et mesure tirés au hasard (le jury doit chercher)
+    const mystere = demande === 'mystere';
+    const type = mystere ? TYPES[randomInt(TYPES.length)] : demande;
 
-    // On vise la 2e du classement : un doublon de sa plus forte mesure peut la faire passer 1ère
+    // Sinon on vise la 2e du classement : un doublon de sa plus forte mesure peut la faire passer 1ère
     const classement = await calculer([]);
-    const cible = classement[1] ?? classement[0];
+    const cible = mystere ? classement[randomInt(classement.length || 1)] : (classement[1] ?? classement[0]);
     if (!cible) return res.status(409).json({ erreur: 'Aucune donnée dans la table.' });
 
     const { rows: [source] } = await pool.query(
       `SELECT * FROM ${T}
        WHERE ${G} = $1 AND statut = 'valide' AND origine = 'reelle' AND ${V} IS NOT NULL
-       ORDER BY ${V} DESC, ${ID} LIMIT 1`,
+       ORDER BY ${mystere ? 'random()' : `${V} DESC, ${ID}`} LIMIT 1`,
       [cible.groupe],
     );
     if (!source) return res.status(409).json({ erreur: 'Aucune mesure réelle à copier.' });
@@ -385,6 +403,7 @@ export function creerDetective({ pool, config }) {
     res.status(201).json({
       mesure_id: nouvelle.id,
       type,
+      mystere,
       groupe: cible.groupe,
       description: `Mesure #${nouvelle.id} (${cible.groupe}) : ${descriptions[type]}`,
     });

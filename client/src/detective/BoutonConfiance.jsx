@@ -22,6 +22,20 @@ export default function BoutonConfiance({ detective }) {
     );
   }
 
+  if (detective.cache) {
+    return (
+      <div className="confiance confiance-mystere" role="status">
+        <span className="confiance-icone" aria-hidden="true">
+          ?
+        </span>
+        <div className="confiance-texte">
+          <p className="confiance-titre">Une anomalie se cache dans les données…</p>
+          <p>Saurez-vous la trouver avant le contrôle ? Choisissez votre suspect dans l’onglet Preuve.</p>
+        </div>
+      </div>
+    );
+  }
+
   const nb = controle.anomalies.length;
   const attente = controle.en_attente.length;
   return (

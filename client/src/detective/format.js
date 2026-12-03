@@ -47,4 +47,5 @@ export const TYPES_INJECTION = [
   { id: 'doublon', libelle: 'Un doublon' },
   { id: 'manquante', libelle: 'Une valeur manquante' },
   { id: 'incoherente', libelle: 'Une valeur impossible' },
+  { id: 'mystere', libelle: 'Mystère : trouvez l’erreur' },
 ];

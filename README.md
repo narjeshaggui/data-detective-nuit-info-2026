@@ -97,12 +97,14 @@ Avant de commencer : **Réinitialiser** (pastille « Mode démo »). L'état de 
 
 1. **(10 s)** Le classement : Mer Noire 1ère (63,0), Méditerranée 2e (62,0). « Voici ce que l'application dit à l'utilisateur. »
 2. **(10 s)** **Vérifier ce résultat** → « Aucune anomalie détectée (4 règles) ». « Ce n'est pas une garantie : les limites du contrôle sont affichées. »
-3. **(20 s)** Onglet **Preuve** : le calcul `(78 + 60 + 52 + 58) = 248 ÷ 4 = 62,0`, les données sources, la requête exécutée.
+3. **(20 s)** Onglet **Preuve** : le calcul `(78 + 60 + 52 + 58) = 248 ÷ 4 = 62,0`. Survoler le **78** : la mesure source (Golfe de Gabès) s'allume. La requête exécutée.
 4. **(15 s)** **Mode démo → Un doublon → Injecter une anomalie**. La Méditerranée passe 1ère avec 65,2 : le classement change.
-5. **(20 s)** Onglets **Anomalies** et **Avant / après** : « Mesure #14 : doublon de la mesure #1 ». Actuel 65,2 (rang 1) → corrigé 62,0 (rang 2).
+5. **(20 s)** Onglet **Anomalies** : lire la phrase « Pourquoi le chiffre change ? ». Puis activer **Aperçu corrigé** sur le classement : les mers échangent leur place sous les yeux du jury (rien n'est enregistré).
 6. **(15 s)** Votre nom, motif « Saisie en double » → **Accepter la correction**. Le classement affiche « corrigé (décision n°1) ».
 7. **(10 s)** Onglet **Historique** : auteur, règle, avant → après, motif, empreinte.
 8. **(20 s)** Dans un terminal : `psql -U postgres -d pollution -f db/demo-falsifier.sql`, puis **Vérifier l'historique** → « chaîne rompue à la décision n°1 ».
+
+**Bonus « Trouvez l'erreur »** (30 s) : **Mode démo → Mystère : trouvez l'erreur → Injecter une anomalie**. Une anomalie est cachée au hasard, aucun indice n'est affiché. Le jury choisit son suspect dans les données sources, puis **Révéler**.
 
 Si le jury demande « essayez un autre cas » : **Une valeur manquante** ou **Une valeur impossible**, puis **Injecter une anomalie**.
 Ou mieux, laisser le jury saisir lui-même : **Mode démo → Essayez vous-même** (mer, date, niveau). Exemples :

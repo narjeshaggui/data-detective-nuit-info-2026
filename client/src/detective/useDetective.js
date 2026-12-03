@@ -35,6 +35,10 @@ export function useDetective({ onDonneesModifiees } = {}) {
   const [utilisateur, setUtilisateurEtat] = useState(lireNom);
   const [toast, setToast] = useState(null);
   const [erreur, setErreur] = useState('');
+  // « Aperçu corrigé » : le classement tel qu'il serait si les corrections certaines étaient acceptées
+  const [apercu, setApercu] = useState(false);
+  // « Trouvez l'erreur » : { mesure_id, type, groupe, pari, revele } tant qu'une anomalie mystère est cachée
+  const [mystere, setMystere] = useState(null);
   const notifier = useRef(onDonneesModifiees);
   notifier.current = onDonneesModifiees;
 
@@ -65,6 +69,7 @@ export function useDetective({ onDonneesModifiees } = {}) {
   // Après une décision, une injection ou une réinitialisation
   async function apresModification(ouvert) {
     setIntegrite(null);
+    setApercu(false);
     await Promise.all([chargerCorrections(), ouvert ? chargerControle() : null]);
     notifier.current?.();
   }
@@ -74,6 +79,7 @@ export function useDetective({ onDonneesModifiees } = {}) {
     setGroupe(g);
     setOnglet('preuve');
     setIntegrite(null);
+    setApercu(false);
     setEtat('en_cours');
     try {
       await chargerControle();
@@ -91,6 +97,8 @@ export function useDetective({ onDonneesModifiees } = {}) {
     setControle(null);
     setJournal(null);
     setIntegrite(null);
+    setApercu(false);
+    setMystere(null);
   }
 
   async function decider(anomalie, decision, motif) {
@@ -107,10 +115,27 @@ export function useDetective({ onDonneesModifiees } = {}) {
   const injecter = (type) =>
     proteger(async () => {
       const r = await apiDetective.injecter(type);
+      if (r.mystere) {
+        // L'anomalie est cachée : le jury la cherche dans les données avant de révéler
+        setMystere({ mesure_id: r.mesure_id, type: r.type, groupe: r.groupe, pari: null, revele: false });
+        setToast({ ton: 'simulation', texte: 'Une anomalie vient d’être cachée dans les données. Saurez-vous la trouver ?' });
+        await apresModification(false);
+        await verifier(null);
+        setOnglet('preuve');
+        return;
+      }
+      setMystere(null);
       setToast({ ton: 'simulation', texte: `Cas simulé ajouté — ${r.description}` });
       await apresModification(etat === 'faite');
       if (etat === 'faite') setOnglet('anomalies');
     });
+
+  const parier = (mesureId) => setMystere((m) => (m && !m.revele ? { ...m, pari: mesureId } : m));
+  function reveler() {
+    setMystere((m) => m && { ...m, revele: true });
+    setOnglet('anomalies');
+  }
+  const terminerMystere = () => setMystere(null);
 
   // « Essayez vous-même » : la mesure saisie est ajoutée, puis le contrôle est relancé.
   // Renvoie le message d'erreur à afficher dans le formulaire, ou '' si la mesure est ajoutée.
@@ -130,6 +155,7 @@ export function useDetective({ onDonneesModifiees } = {}) {
   const reinitialiser = () =>
     proteger(async () => {
       await apiDetective.reinitialiser();
+      setMystere(null);
       setToast({ ton: 'info', texte: 'Démo réinitialisée : cas simulés et décisions de démo retirés.' });
       await apresModification(etat === 'faite');
     });
@@ -143,6 +169,11 @@ export function useDetective({ onDonneesModifiees } = {}) {
 
   const fermerToast = useCallback(() => setToast(null), []);
 
+  const ouvert = etat === 'faite' && controle !== null && journal !== null;
+  // Pendant « Trouvez l'erreur », tant que rien n'est révélé, aucun indice n'est affiché
+  const cache = Boolean(mystere && !mystere.revele);
+  const apercuPossible = ouvert && !cache && controle.anomalies.some((a) => a.gravite !== 'suspecte');
+
   return {
     etat,
     controle,
@@ -154,7 +185,15 @@ export function useDetective({ onDonneesModifiees } = {}) {
     utilisateur,
     toast,
     erreur,
-    ouvert: etat === 'faite' && controle !== null && journal !== null,
+    ouvert,
+    cache,
+    apercu: apercu && apercuPossible,
+    apercuPossible,
+    setApercu,
+    mystere,
+    parier,
+    reveler,
+    terminerMystere,
     verifier,
     fermer,
     decider,

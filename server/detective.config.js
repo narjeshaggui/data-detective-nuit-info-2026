@@ -37,6 +37,7 @@ export const configDetective = {
 
   // Affichage
   libelles: { groupe: 'Mer', valeur: 'Niveau', resultat: 'Niveau moyen' },
+  etiquette: 'station', // la colonne qui nomme une mesure dans les explications (« la mesure #14 (Golfe de Gabès) »)
   colonnes: [
     { cle: 'station', libelle: 'Station' },
     { cle: 'polluant', libelle: 'Polluant' },

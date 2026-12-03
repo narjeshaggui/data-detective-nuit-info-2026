@@ -1,21 +1,44 @@
+import { useState } from 'react';
 import { LIBELLES_TYPE, nombre, pluriel } from './format.js';
 
 // Étape 1 : d'où vient le résultat ? Règle, requête réellement exécutée, calcul complet, données sources.
-export default function OngletPreuve({ controle, groupe }) {
+// Survoler un nombre du calcul allume la mesure source correspondante (et inversement).
+// Pendant « Trouvez l'erreur », aucun indice n'est affiché et on choisit son suspect dans le tableau.
+export default function OngletPreuve({ controle, groupe, detective }) {
   const { regle_calcul, requete_resultat, libelles, colonnes, mesures, anomalies, en_attente, avant } = controle;
+  const cache = detective.cache;
+  const pari = detective.mystere?.pari ?? null;
+  const [survol, setSurvol] = useState(null);
 
   const typesParMesure = new Map();
-  for (const a of [...anomalies, ...en_attente]) {
-    for (const id of a.ids) {
-      if (!typesParMesure.has(id)) typesParMesure.set(id, new Set());
-      typesParMesure.get(id).add(a.type);
+  if (!cache) {
+    for (const a of [...anomalies, ...en_attente]) {
+      for (const id of a.ids) {
+        if (!typesParMesure.has(id)) typesParMesure.set(id, new Set());
+        typesParMesure.get(id).add(a.type);
+      }
     }
   }
 
   const lignes = groupe ? avant.filter((l) => l.groupe === groupe) : avant;
-  const sources = groupe ? mesures.filter((m) => m.groupe === groupe) : mesures;
+  let sources = groupe ? mesures.filter((m) => m.groupe === groupe) : mesures;
+  // En mode mystère, on ne trie pas par numéro : la mesure ajoutée ne doit pas être la dernière ligne
+  if (cache) {
+    sources = [...sources].sort(
+      (a, b) => a.groupe.localeCompare(b.groupe) || (a.valeur ?? -1) - (b.valeur ?? -1) || a.id - b.id,
+    );
+  }
   const valeursDe = (g) => mesures.filter((m) => m.groupe === g && m.statut !== 'ignoree' && m.valeur !== null);
   const ilYaDesSuspects = lignes.some((l) => valeursDe(l.groupe).some((m) => typesParMesure.has(m.id)));
+  const mesureSurvolee = mesures.find((m) => m.id === survol);
+
+  // Survol à la souris ET au clavier (focus)
+  const lier = (id) => ({
+    onMouseEnter: () => setSurvol(id),
+    onMouseLeave: () => setSurvol(null),
+    onFocus: () => setSurvol(id),
+    onBlur: () => setSurvol(null),
+  });
 
   return (
     <>
@@ -35,8 +58,16 @@ export default function OngletPreuve({ controle, groupe }) {
                 <span key={m.id}>
                   {i > 0 && ' + '}
                   <span
-                    className={typesParMesure.has(m.id) ? 'valeur valeur-suspecte' : 'valeur'}
-                    title={`Mesure #${m.id}${typesParMesure.has(m.id) ? ' — anomalie détectée' : ''}`}
+                    tabIndex={0}
+                    className={[
+                      'valeur valeur-liee',
+                      typesParMesure.has(m.id) && 'valeur-suspecte',
+                      survol === m.id && 'valeur-survolee',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    aria-label={`${m.valeur}, mesure #${m.id}${typesParMesure.has(m.id) ? ', anomalie détectée' : ''}`}
+                    {...lier(m.id)}
                   >
                     {m.valeur}
                   </span>
@@ -48,6 +79,18 @@ export default function OngletPreuve({ controle, groupe }) {
           </li>
         ))}
       </ul>
+
+      <p className={`fiche-mesure${mesureSurvolee ? ' active' : ''}`} aria-live="polite">
+        {mesureSurvolee ? (
+          <>
+            <strong>Mesure #{mesureSurvolee.id}</strong> · {mesureSurvolee.groupe}
+            {colonnes.map((c) => ` · ${c.libelle} ${mesureSurvolee.donnees[c.cle] ?? 'vide'}`).join('')}
+          </>
+        ) : (
+          'Survolez un nombre du calcul pour voir la mesure source d’où il vient.'
+        )}
+      </p>
+
       {ilYaDesSuspects && (
         <p className="legende">
           <span className="valeur valeur-suspecte">00</span> valeur concernée par une anomalie
@@ -63,7 +106,7 @@ export default function OngletPreuve({ controle, groupe }) {
         </p>
       </details>
 
-      <details className="sources" key={groupe ?? 'tout'} open={Boolean(groupe)}>
+      <details className="sources" key={`${groupe ?? 'tout'}-${cache}`} open={Boolean(groupe) || cache}>
         <summary>Données sources · {sources.length} mesures</summary>
         <div className="tableau-defilant">
           <table>
@@ -76,18 +119,31 @@ export default function OngletPreuve({ controle, groupe }) {
                     {c.libelle}
                   </th>
                 ))}
-                <th scope="col">Contrôle</th>
+                <th scope="col">{cache ? 'Votre suspect' : 'Contrôle'}</th>
               </tr>
             </thead>
             <tbody>
               {sources.map((m) => {
                 const types = typesParMesure.get(m.id);
-                const classe = m.statut === 'ignoree' ? 'ligne-ecartee' : types ? 'ligne-suspecte' : '';
+                const classe = [
+                  m.statut === 'ignoree' && 'ligne-ecartee',
+                  types && 'ligne-suspecte',
+                  survol === m.id && 'ligne-survolee',
+                  cache && pari === m.id && 'ligne-pariee',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
                 return (
-                  <tr key={m.id} className={classe}>
+                  <tr
+                    key={m.id}
+                    className={classe}
+                    onMouseEnter={() => setSurvol(m.id)}
+                    onMouseLeave={() => setSurvol(null)}
+                    onClick={cache ? () => detective.parier(m.id) : undefined}
+                  >
                     <td>
                       {m.id}
-                      {m.origine === 'simulation' && <span className="badge-simule">simulé</span>}
+                      {!cache && m.origine === 'simulation' && <span className="badge-simule">simulé</span>}
                     </td>
                     {!groupe && <td>{m.groupe}</td>}
                     {colonnes.map((c) => (
@@ -96,7 +152,15 @@ export default function OngletPreuve({ controle, groupe }) {
                       </td>
                     ))}
                     <td>
-                      {m.statut === 'ignoree' ? (
+                      {cache ? (
+                        <input
+                          type="radio"
+                          name="pari-mystere"
+                          checked={pari === m.id}
+                          onChange={() => detective.parier(m.id)}
+                          aria-label={`Suspecter la mesure #${m.id}`}
+                        />
+                      ) : m.statut === 'ignoree' ? (
                         <span className="statut statut-neutre">Écartée</span>
                       ) : m.statut === 'a_verifier' ? (
                         <span className="statut statut-info">À vérifier</span>

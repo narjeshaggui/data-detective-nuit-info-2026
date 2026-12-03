@@ -45,6 +45,7 @@ export default function OngletAnomalies({ anomalies, enAttente, detective }) {
               <CarteAnomalie
                 key={a.cle}
                 anomalie={a}
+                controle={detective.controle}
                 prioritaire={i === 0}
                 nomValide={nomValide}
                 onDecider={detective.decider}

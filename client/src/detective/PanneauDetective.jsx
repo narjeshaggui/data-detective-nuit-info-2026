@@ -3,6 +3,7 @@ import OngletPreuve from './OngletPreuve.jsx';
 import OngletAnomalies from './OngletAnomalies.jsx';
 import OngletComparaison from './OngletComparaison.jsx';
 import OngletHistorique from './OngletHistorique.jsx';
+import BandeauMystere from './BandeauMystere.jsx';
 
 const ONGLETS = [
   { id: 'preuve', titre: 'Preuve' },
@@ -36,14 +37,16 @@ export default function PanneauDetective({ detective }) {
 
   const filtrer = (liste) => (groupe ? liste.filter((a) => a.groupe === groupe) : liste);
   const anomalies = filtrer(controle.anomalies);
-  const compteurs = { anomalies: anomalies.length, historique: journal.decisions.length };
+  // Pendant « Trouvez l'erreur », seul l'onglet Preuve est visible et aucun compteur ne trahit l'anomalie
+  const onglets = detective.cache ? ONGLETS.filter((o) => o.id === 'preuve') : ONGLETS;
+  const compteurs = detective.cache ? {} : { anomalies: anomalies.length, historique: journal.decisions.length };
 
   function clavier(e, i) {
-    const n = ONGLETS.length;
+    const n = onglets.length;
     const cibles = { ArrowRight: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, Home: 0, End: n - 1 };
     if (!(e.key in cibles)) return;
     e.preventDefault();
-    const suivant = ONGLETS[cibles[e.key]].id;
+    const suivant = onglets[cibles[e.key]].id;
     setOnglet(suivant);
     refs.current[suivant]?.focus();
   }
@@ -76,8 +79,10 @@ export default function PanneauDetective({ detective }) {
         </div>
       </header>
 
+      <BandeauMystere detective={detective} />
+
       <div role="tablist" aria-label="Étapes de la vérification" className="onglets">
-        {ONGLETS.map((o, i) => {
+        {onglets.map((o, i) => {
           const actif = onglet === o.id;
           return (
             <button
@@ -104,7 +109,7 @@ export default function PanneauDetective({ detective }) {
       </div>
 
       <div role="tabpanel" id={`panneau-${onglet}`} aria-labelledby={`onglet-${onglet}`} className="panneau">
-        {onglet === 'preuve' && <OngletPreuve controle={controle} groupe={groupe} />}
+        {onglet === 'preuve' && <OngletPreuve controle={controle} groupe={groupe} detective={detective} />}
         {onglet === 'anomalies' && (
           <OngletAnomalies
             anomalies={anomalies}

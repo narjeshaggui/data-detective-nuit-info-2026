@@ -203,6 +203,8 @@ button { font: inherit; color: inherit; }
 .confiance-icone { color: inherit; }
 .confiance-alerte .confiance-icone { background: var(--alerte-vif); color: #fff; }
 .confiance-ok .confiance-icone { background: var(--ok); color: #fff; }
+.confiance-mystere { background: var(--violet-fond); color: var(--violet); }
+.confiance-mystere .confiance-icone { background: var(--violet); color: #fff; }
 .confiance-texte { flex: 1 1 200px; font-size: 0.88rem; }
 .confiance-titre { font-weight: 650; font-size: 0.95rem; }
 
@@ -237,7 +239,39 @@ button { font: inherit; color: inherit; }
 }
 .bouton-icone:hover { background: var(--surface-2); color: var(--texte); }
 
-.liste-classement { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.liste-classement { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; position: relative; }
+
+/* ---------- Aperçu corrigé ---------- */
+.bouton-apercu {
+  display: inline-flex; align-items: center; gap: 0.55rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--bord-fort);
+  background: var(--surface);
+  color: var(--texte-2);
+  font: inherit; font-size: 0.85rem; font-weight: 600;
+  cursor: pointer;
+}
+.bouton-apercu:hover { border-color: var(--principal); color: var(--texte); }
+.bouton-apercu:focus-visible { outline: none; box-shadow: var(--focus); }
+.bouton-apercu-interrupteur {
+  position: relative; width: 2rem; height: 1.1rem; border-radius: 999px;
+  background: var(--bord-fort); transition: background 0.2s;
+}
+.bouton-apercu-interrupteur::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: calc(1.1rem - 4px); height: calc(1.1rem - 4px);
+  border-radius: 50%; background: #fff; transition: transform 0.2s;
+}
+.bouton-apercu.actif { border-color: var(--principal); color: var(--principal-fonce); background: var(--principal-pale); }
+.bouton-apercu.actif .bouton-apercu-interrupteur { background: var(--principal); }
+.bouton-apercu.actif .bouton-apercu-interrupteur::after { transform: translateX(0.9rem); }
+.bandeau-apercu { background: var(--principal-pale); color: var(--principal-fonce); border: 1px dashed var(--principal); }
+.en-apercu .ligne-mer { border-style: dashed; }
+.ligne-mer.ligne-changee { border-color: var(--principal); border-style: solid; }
+.mer-ancienne { font-size: 0.8rem; font-weight: 500; color: var(--texte-3); }
+.rang { position: relative; }
+.rang .monte, .rang .descend { position: absolute; top: -0.45rem; right: -0.55rem; margin: 0; font-size: 0.7rem; }
+@media (prefers-reduced-motion: reduce) { .barre span, .bouton-apercu-interrupteur, .bouton-apercu-interrupteur::after { transition: none; } }
 .ligne-mer {
   width: 100%;
   display: grid;
@@ -377,6 +411,45 @@ tbody th { font-weight: 600; }
 .ligne-ecartee td { color: var(--texte-3); text-decoration: line-through; }
 .ligne-ecartee td:last-child { text-decoration: none; }
 .ligne-choisie { background: var(--principal-pale); }
+
+/* Lien calcul ↔ données sources */
+.valeur-liee { cursor: help; border-radius: 5px; padding: 0 0.2rem; transition: background 0.15s, box-shadow 0.15s; }
+.valeur-liee:focus-visible { outline: none; box-shadow: var(--focus); }
+.valeur-survolee { background: var(--principal); color: #fff; box-shadow: 0 0 0 2px var(--principal-pale); }
+tr.ligne-survolee td { background: var(--principal-pale); }
+tr.ligne-survolee td:first-child { box-shadow: inset 3px 0 0 var(--principal); }
+.fiche-mesure {
+  min-height: 2.6rem;
+  margin: 0.25rem 0 0.75rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--rayon-petit);
+  border: 1px dashed var(--bord-fort);
+  font-size: 0.85rem;
+  color: var(--texte-3);
+}
+.fiche-mesure.active { border-style: solid; border-color: var(--principal); background: var(--principal-pale); color: var(--texte); }
+
+/* « Trouvez l'erreur » */
+tr.ligne-pariee td { background: var(--violet-fond); }
+tr.ligne-pariee td:first-child { box-shadow: inset 3px 0 0 var(--violet); }
+.mystere {
+  margin-bottom: 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--rayon-petit);
+  border: 1px solid var(--violet);
+  background: var(--violet-fond);
+  display: grid;
+  gap: 0.6rem;
+}
+.mystere-titre { font-weight: 700; color: var(--violet); }
+.mystere-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.mystere-actions select {
+  font: inherit; font-size: 0.88rem; padding: 0.4rem 0.6rem;
+  border-radius: var(--rayon-petit); border: 1px solid var(--bord-fort); background: var(--surface); color: var(--texte);
+}
+.mystere-resultat { font-weight: 650; }
+.mystere-gagne { color: var(--ok); }
+.mystere-perdu { color: var(--danger); }
 .vide { color: var(--danger); font-weight: 600; font-size: 0.8rem; }
 
 /* ---------- Onglet Anomalies ---------- */
@@ -400,6 +473,17 @@ tbody th { font-weight: 600; }
 .type-manquante { background: var(--alerte-fond); color: var(--alerte); }
 .type-incoherente { background: var(--danger-fond); color: var(--danger); }
 .type-quasi_doublon { background: var(--info-fond); color: var(--info); }
+
+/* « Pourquoi le chiffre change ? » */
+.pourquoi {
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--rayon-petit);
+  background: var(--principal-pale);
+  border-left: 4px solid var(--principal);
+  line-height: 1.55;
+}
+.pourquoi-titre { display: block; font-weight: 700; color: var(--principal-fonce); margin-bottom: 0.15rem; }
 .anomalie-quasi_doublon::before { background: var(--info); }
 .gravite {
   font-size: 0.72rem;

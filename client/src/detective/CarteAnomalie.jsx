@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { expliquer } from './pourquoi.js';
 import { EXPLICATIONS, LIBELLES_GRAVITE, LIBELLES_TYPE, SUGGESTIONS, ecart, nombre, pluriel } from './format.js';
 
 // Une anomalie : ce qui ne va pas, l'effet de la correction, puis la décision avec motif.
-export default function CarteAnomalie({ anomalie, prioritaire, nomValide, onDecider }) {
+export default function CarteAnomalie({ anomalie, controle, prioritaire, nomValide, onDecider }) {
   const [motif, setMotif] = useState('');
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState('');
@@ -45,6 +46,14 @@ export default function CarteAnomalie({ anomalie, prioritaire, nomValide, onDeci
       {!certaine && (
         <p className="effet effet-note effet-soupcon">
           Aucune correction proposée : un soupçon ne modifie jamais le résultat. Un humain doit confirmer avec la source.
+        </p>
+      )}
+      {certaine && expliquer(anomalie, controle) && (
+        <p className="pourquoi">
+          <span className="pourquoi-titre">
+            {impact.valeur_change ? 'Pourquoi le chiffre change ?' : 'Pourquoi le chiffre ne change pas ?'}
+          </span>{' '}
+          {expliquer(anomalie, controle)}
         </p>
       )}
       {certaine && (
