@@ -1,0 +1,102 @@
+﻿# 🌊 Mers polluées — module « Data Detective »
+
+Défi **Data Detective : peut-on faire confiance à ce résultat ?** (BGH Experts & Conseils, Nuit de l'Info 2026).
+
+Sur un résultat affiché par l'application (le classement des mers polluées), un bouton
+**« Peut-on faire confiance à ce résultat ? »** montre d'où vient le chiffre, détecte les problèmes
+de données, affiche le résultat corrigé à côté du résultat actuel, et laisse un humain accepter ou
+non la correction, avec un motif enregistré.
+
+> *Le système détecte et explique. L'humain décide. Tout est enregistré.*
+
+## Stack
+
+PostgreSQL 17 · Node.js + Express 5 · React + Vite
+
+## Lancer le projet
+
+```powershell
+# 1. Créer la base (ou tout remettre à zéro)
+psql -U postgres -f db/setup.sql
+
+# 2. API (terminal 1)
+cd server
+copy .env.example .env      # puis mettre le mot de passe PostgreSQL dans .env
+npm install
+npm run dev                 # http://localhost:3001
+
+# 3. Interface (terminal 2)
+cd client
+npm install
+npm run dev                 # http://localhost:5173
+```
+
+## Architecture : l'application + un module à brancher
+
+```
+server/
+├── index.js               l'application (son API) + 1 ligne pour brancher le module
+├── resultat.js            LA fonction de calcul du résultat (utilisée par l'app ET par la simulation)
+├── detective.config.js    configuration du module pour cette table (seul fichier à adapter)
+└── detective/             le module, indépendant de l'application
+    ├── index.js           routes /api/detective/...
+    ├── regles.js          les 3 règles (doublon, manquante, impossible) → SQL
+    ├── journal.js         chaîne d'empreintes SHA-256 de l'historique
+    └── sql.js             validation des noms de colonnes
+
+client/src/
+├── App.jsx, components/   l'application (en-tête, classement)
+└── detective/             le module : bouton, panneau, onglets, badge, outils de démo
+
+db/
+├── setup.sql              crée la base de démonstration
+├── migration-detective.sql ajouts du module à une base existante (colonnes statut/origine + historique)
+├── seed.sql               13 mesures correctes
+└── demo-falsifier.sql     modification manuelle de l'historique (pour la démo)
+```
+
+### Intégrer le module dans l'application de l'équipe
+
+1. Lancer `db/migration-detective.sql` sur leur base (uniquement des ajouts).
+2. Copier `server/detective/` et adapter `detective.config.js` (table, colonnes, fonction de calcul).
+3. Ajouter dans leur serveur : `app.use('/api/detective', creerDetective({ pool, config }))`.
+4. Copier `client/src/detective/` et, dans leur page : `useDetective()`, `<BoutonConfiance>` à côté du
+   résultat, `<PanneauDetective>`, `<BadgeCorrige>`, `<OutilsDemo>`, `<ToastDetective>`.
+
+## Ce que demande le jury, et où c'est
+
+| Exigence | Dans l'application |
+|---|---|
+| Consulter les données sources ou la règle de calcul | Onglet **Preuve** : règle, calcul complet `(78 + 60 + 52 + 58) = 248 ÷ 4 = 62,0`, requête SQL réellement exécutée, données sources |
+| Rejouer une incohérence et comparer avant / après | **Injecter une anomalie** (en-tête), puis onglets **Anomalies** et **Avant / après** |
+| Accepter la correction ou laisser à vérifier, choix et motif consultables | Boutons sur chaque anomalie (nom + motif obligatoires), onglet **Historique** |
+
+## Principes
+
+- **La vérification est demandée par l'utilisateur** : à l'ouverture, seul le résultat est affiché.
+- **Une seule formule** : le résultat corrigé est calculé par la même fonction (`resultat.js`) que le résultat affiché, en écartant des mesures via le paramètre `$1`.
+- **La requête affichée est celle qui s'exécute.**
+- **Vérifier ne modifie rien** : seule une décision écrit dans la base.
+- **On ne supprime jamais** : une mesure corrigée passe au statut `ignoree` ; la preuve reste.
+- **Historique « tamper-evident »** : chaque décision contient l'empreinte SHA-256 de la précédente. Une modification faite après coup est **détectée** par « Vérifier l'historique » (elle n'est pas empêchée : quelqu'un qui a accès à la base pourrait tout réécrire).
+- **Détection par règles explicites, sans IA** : un outil sur la confiance doit être prévisible.
+- **Honnêteté** : l'onglet Preuve liste ce que le contrôle ne peut pas détecter.
+
+## Scénario de démo (2 minutes)
+
+1. **(10 s)** Le classement : Mer Noire 1ère (63,0), Méditerranée 2e (62,0). « Voici ce que l'application dit à l'utilisateur. »
+2. **(10 s)** **Vérifier ce résultat** → « Aucune anomalie détectée », chaque mer est « Fiable ».
+3. **(20 s)** Onglet **Preuve** : le calcul `(78 + 60 + 52 + 58) = 248 ÷ 4 = 62,0`, les données sources, la requête exécutée.
+4. **(15 s)** En-tête : **Démo → Un doublon → Injecter une anomalie**. La Méditerranée passe 1ère avec 65,2.
+5. **(20 s)** Onglet **Anomalies** : « Mesure #14 : doublon de la mesure #1 ». Actuel 65,2 (rang 1) → corrigé 62,0 (rang 2). « L'ordre du classement change. »
+6. **(15 s)** Votre nom, motif « Saisie en double » → **Accepter la correction**.
+7. **(15 s)** Le classement affiche « Méditerranée — corrigé (décision n°1) ». Onglet **Historique** : auteur, règle, avant → après, motif.
+8. **(15 s)** Dans un terminal : `psql -U postgres -d pollution -f db/demo-falsifier.sql`, puis **Vérifier l'historique** → « Historique modifié après coup, chaîne rompue à la décision n°1 ».
+
+Pour recommencer : **Réinitialiser** (en-tête). Si le jury demande « essayez un autre cas » : **Une valeur manquante** ou **Une valeur impossible**, puis **Injecter une anomalie**.
+
+### Réponses préparées
+
+- **Pourquoi cette règle ?** Les trois types de problèmes nommés par le défi : doublon, donnée manquante, valeur impossible. Les bornes viennent de la définition des données (indice 0–100, coordonnées GPS).
+- **Et si la valeur est légitime ?** C'est le rôle de « Laisser à vérifier » : rien n'est modifié, la décision et le motif sont tracés.
+- **Peut-il contrôler d'autres résultats ?** Oui : le module est configurable (`detective.config.js`) et les règles s'appliquent à n'importe quelle table.
