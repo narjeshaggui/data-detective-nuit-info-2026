@@ -476,6 +476,7 @@ textarea:focus-visible { border-color: var(--principal); }
 blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid var(--bord-fort); color: var(--texte); font-style: italic; background: var(--surface-2); border-radius: 0 6px 6px 0; }
 .empreinte { font-size: 0.78rem; color: var(--texte-3); }
 .empreinte code { font-family: 'Cascadia Code', Consolas, monospace; }
+.empreinte-chaine { margin: 0.25rem 0 1rem; }
 .empreinte-ok { color: var(--ok); font-weight: 600; }
 .empreinte-ko { color: var(--danger); font-weight: 600; }
 .zone-demo { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px dashed var(--bord-fort); display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; }

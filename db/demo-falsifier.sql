@@ -7,5 +7,5 @@
 -- =====================================================================
 UPDATE detective_decisions
 SET motif = motif || ' (modifié en douce)'
-WHERE id = (SELECT MIN(id) FROM detective_decisions)
-RETURNING id, motif;
+WHERE numero = (SELECT MIN(numero) FROM detective_decisions)
+RETURNING numero, motif;

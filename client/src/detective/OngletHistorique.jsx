@@ -23,13 +23,17 @@ export default function OngletHistorique({ detective }) {
     <>
       <div className="verification-historique">
         <p className="legende">
-          Chaque décision contient l’empreinte SHA-256 de la précédente : toute modification faite après coup est
-          détectée.
+          Chaque décision est signée par le serveur (HMAC-SHA256, avec une clé secrète absente de la base) et contient
+          la signature de la précédente. Une modification faite après coup dans la base est détectée
+          (« tamper-evident ») : elle n’est pas empêchée, mais elle ne passe pas inaperçue.
         </p>
         <button className="bouton bouton-secondaire" onClick={detective.verifierHistorique}>
           Vérifier l’historique
         </button>
       </div>
+      <p className="empreinte empreinte-chaine">
+        Dernière signature de la chaîne <code title={journal.dernier_hash}>{journal.dernier_hash.slice(0, 16)}…</code>
+      </p>
 
       {integrite && (
         <div className={`bandeau ${integrite.ok ? 'bandeau-ok' : 'bandeau-erreur'}`} role="status">
@@ -40,7 +44,7 @@ export default function OngletHistorique({ detective }) {
             </>
           ) : (
             <>
-              <strong>Historique modifié après coup.</strong> La chaîne d’empreintes est rompue à la décision n°
+              <strong>Historique modifié après coup.</strong> La chaîne de signatures est rompue à la décision n°
               {integrite.premiere_ligne_cassee}.
             </>
           )}
@@ -54,7 +58,7 @@ export default function OngletHistorique({ detective }) {
             <li key={d.id} className={`evenement${intacte === false ? ' evenement-casse' : ''}`}>
               <div className="evenement-haut">
                 <span className={`statut ${d.decision === 'acceptee' ? 'statut-ok' : 'statut-info'}`}>
-                  Décision n°{d.id} · {d.decision === 'acceptee' ? 'correction acceptée' : 'laissée à vérifier'}
+                  Décision n°{d.numero} · {d.decision === 'acceptee' ? 'correction acceptée' : 'laissée à vérifier'}
                 </span>
                 <time dateTime={d.date}>{dateHeure(d.date)}</time>
               </div>
@@ -69,10 +73,15 @@ export default function OngletHistorique({ detective }) {
               </p>
               <blockquote>{d.motif}</blockquote>
               <p className="empreinte">
-                Empreinte <code title={d.hash}>{d.hash.slice(0, 16)}…</code>
+                Signature <code title={d.hash}>{d.hash.slice(0, 16)}…</code>
                 {intacte === true && <span className="empreinte-ok"> ✓ vérifiée</span>}
                 {intacte === false && <span className="empreinte-ko"> ✕ ne correspond plus</span>}
               </p>
+              {d.empreinte_donnees && (
+                <p className="empreinte">
+                  Données au moment de la décision <code title={d.empreinte_donnees}>{d.empreinte_donnees.slice(0, 16)}…</code>
+                </p>
+              )}
             </li>
           );
         })}

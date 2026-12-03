@@ -10,6 +10,7 @@ DROP DATABASE IF EXISTS pollution WITH (FORCE);
 CREATE DATABASE pollution;
 \c pollution
 SET client_encoding = 'UTF8';
+SET client_min_messages = warning;
 
 -- ---------------------------------------------------------------------
 -- 1. La table de l'application (telle que l'équipe pourrait l'avoir)

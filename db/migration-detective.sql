@@ -10,10 +10,12 @@
 ALTER TABLE mesures ADD COLUMN IF NOT EXISTS statut  VARCHAR(20) NOT NULL DEFAULT 'valide';
 ALTER TABLE mesures ADD COLUMN IF NOT EXISTS origine VARCHAR(20) NOT NULL DEFAULT 'reelle';
 
--- Historique des décisions. Chaque ligne contient l'empreinte SHA-256 de la précédente :
--- toute modification après coup casse la chaîne et devient visible (« tamper-evident »).
+-- Historique des décisions. Chaque ligne est signée (HMAC-SHA256, secret côté serveur)
+-- et contient la signature de la précédente : toute modification après coup casse la
+-- chaîne et devient visible (« tamper-evident »).
 CREATE TABLE IF NOT EXISTS detective_decisions (
     id              SERIAL PRIMARY KEY,
+    numero          INTEGER      NOT NULL UNIQUE,  -- position dans la chaîne : 1, 2, 3…
     utilisateur     VARCHAR(60)  NOT NULL,
     mesure_id       INTEGER      REFERENCES mesures(id),
     groupe          VARCHAR(100),          -- ex. la mer concernée
@@ -26,5 +28,11 @@ CREATE TABLE IF NOT EXISTS detective_decisions (
     motif           TEXT         NOT NULL,
     date            TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     hash_precedent  CHAR(64)     NOT NULL,
-    hash            CHAR(64)     NOT NULL
+    hash            CHAR(64)     NOT NULL,
+    empreinte_donnees CHAR(64)              -- SHA-256 des mesures « id:valeur » au moment de la décision
 );
+
+-- Bases déjà migrées avec une version précédente du module (ajouts seulement)
+ALTER TABLE detective_decisions ADD COLUMN IF NOT EXISTS numero INTEGER;
+ALTER TABLE detective_decisions ADD COLUMN IF NOT EXISTS empreinte_donnees CHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS detective_decisions_numero_unique ON detective_decisions (numero);

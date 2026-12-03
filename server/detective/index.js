@@ -13,7 +13,7 @@
 // =====================================================================
 import express from 'express';
 import { construireRegles } from './regles.js';
-import { HASH_INITIAL, calculerHash, verifierChaine } from './journal.js';
+import { HASH_INITIAL, VERROU_JOURNAL, calculerHash, empreinteDonnees, verifierChaine } from './journal.js';
 import { ident } from './sql.js';
 
 const TYPES = ['doublon', 'manquante', 'incoherente'];
@@ -151,12 +151,28 @@ export function creerDetective({ pool, config }) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      // Empêche deux décisions simultanées de casser la chaîne d'empreintes
-      await client.query('LOCK TABLE detective_decisions IN EXCLUSIVE MODE');
-      const { rows: [dernier] } = await client.query('SELECT hash FROM detective_decisions ORDER BY id DESC LIMIT 1');
-      const precedent = dernier?.hash ?? HASH_INITIAL;
+      // Une seule décision à la fois : lire le dernier maillon puis insérer le suivant (pas de fourche)
+      await client.query('SELECT pg_advisory_xact_lock($1)', [VERROU_JOURNAL]);
+
+      // Sous le verrou, la mesure doit toujours être à traiter (deux clics simultanés = une seule décision)
+      const { rows: [actuelle] } = await client.query(`SELECT statut FROM ${T} WHERE ${ID} = $1`, [anomalie.mesure_id]);
+      if (actuelle?.statut !== 'valide') {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ erreur: 'Cette anomalie vient d’être traitée par quelqu’un d’autre.' });
+      }
+
+      const { rows: [dernier] } = await client.query(
+        'SELECT numero, hash FROM detective_decisions ORDER BY numero DESC LIMIT 1',
+      );
+      // Les données sur lesquelles la décision s'appuie (mesures prises en compte à cet instant)
+      const { rows: considerees } = await client.query(
+        `SELECT ${ID} AS id, ${V} AS valeur FROM ${T} WHERE statut <> 'ignoree' ORDER BY ${ID}`,
+      );
 
       const ligne = {
+        numero: (dernier?.numero ?? 0) + 1,
+        hash_precedent: dernier?.hash ?? HASH_INITIAL,
+        empreinte_donnees: empreinteDonnees(considerees),
         utilisateur: qui,
         mesure_id: anomalie.mesure_id,
         groupe: anomalie.groupe,
@@ -169,14 +185,16 @@ export function creerDetective({ pool, config }) {
         motif: motifPropre,
         date: new Date(),
       };
-      const hash = calculerHash(precedent, ligne);
+      const hash = calculerHash(ligne);
 
       const { rows: [inseree] } = await client.query(
         `INSERT INTO detective_decisions
-           (utilisateur, mesure_id, groupe, type, regle, description, avant, apres, decision, motif, date, hash_precedent, hash)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
-        [ligne.utilisateur, ligne.mesure_id, ligne.groupe, ligne.type, ligne.regle, ligne.description,
-         ligne.avant, ligne.apres, ligne.decision, ligne.motif, ligne.date, precedent, hash],
+           (numero, utilisateur, mesure_id, groupe, type, regle, description, avant, apres, decision, motif, date,
+            hash_precedent, hash, empreinte_donnees)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
+        [ligne.numero, ligne.utilisateur, ligne.mesure_id, ligne.groupe, ligne.type, ligne.regle, ligne.description,
+         ligne.avant, ligne.apres, ligne.decision, ligne.motif, ligne.date, ligne.hash_precedent, hash,
+         ligne.empreinte_donnees],
       );
       // On ne supprime jamais : la mesure change seulement de statut (la preuve reste)
       await client.query(`UPDATE ${T} SET statut = $1 WHERE ${ID} = $2`, [
@@ -197,21 +215,21 @@ export function creerDetective({ pool, config }) {
   // Historique et vérification de l'intégrité
   // ---------------------------------------------------------------
   router.get('/journal', async (req, res) => {
-    const { rows } = await pool.query('SELECT * FROM detective_decisions ORDER BY id');
-    res.json({ decisions: rows });
+    const { rows } = await pool.query('SELECT * FROM detective_decisions ORDER BY numero');
+    res.json({ decisions: rows, dernier_hash: rows.at(-1)?.hash ?? HASH_INITIAL });
   });
 
   router.get('/journal/verifier', async (req, res) => {
-    const { rows } = await pool.query('SELECT * FROM detective_decisions ORDER BY id');
+    const { rows } = await pool.query('SELECT * FROM detective_decisions ORDER BY numero');
     res.json({ ...verifierChaine(rows), nb_decisions: rows.length, verifie_le: new Date() });
   });
 
   // Pour le badge « corrigé (décision n°…) » à côté du résultat
   router.get('/corrections', async (req, res) => {
     const { rows } = await pool.query(
-      `SELECT DISTINCT ON (groupe) groupe, id AS decision_id, date
+      `SELECT DISTINCT ON (groupe) groupe, numero AS decision_id, date
        FROM detective_decisions WHERE decision = 'acceptee'
-       ORDER BY groupe, id DESC`,
+       ORDER BY groupe, numero DESC`,
     );
     res.json(rows);
   });

@@ -24,7 +24,7 @@ psql -U postgres -f db/setup.sql
 
 # 2. API (terminal 1)
 cd server
-copy .env.example .env      # puis mettre le mot de passe PostgreSQL dans .env
+copy .env.example .env      # puis remplir PGPASSWORD et JOURNAL_SECRET dans .env
 npm install
 npm run dev                 # http://localhost:3001
 
@@ -81,7 +81,8 @@ db/
 - **La requête affichée est celle qui s'exécute.**
 - **Vérifier ne modifie rien** : seule une décision écrit dans la base.
 - **On ne supprime jamais** : une mesure corrigée passe au statut `ignoree` ; la preuve reste.
-- **Historique « tamper-evident »** : chaque décision contient l'empreinte SHA-256 de la précédente. Une modification faite après coup est **détectée** par « Vérifier l'historique » (elle n'est pas empêchée : quelqu'un qui a accès à la base pourrait tout réécrire).
+- **Historique « tamper-evident »** : chaque décision est signée en HMAC-SHA256 avec `JOURNAL_SECRET` (dans `.env`, jamais dans la base) et contient la signature de la précédente, un numéro de séquence unique et l'empreinte SHA-256 des données au moment de la décision. Une modification, suppression ou insertion faite après coup dans la base est **détectée** par « Vérifier l'historique ». L'accès à la base seul ne suffit pas pour recalculer des signatures valides. Elle n'est pas *empêchée* : quelqu'un qui a le secret ET la base pourrait tout refaire.
+- **Pas de fourche dans la chaîne** : chaque décision est écrite dans une transaction qui prend `pg_advisory_xact_lock` ; deux clics simultanés donnent une seule décision.
 - **Détection par règles explicites, sans IA** : un outil sur la confiance doit être prévisible.
 - **Honnêteté** : l'onglet Preuve liste ce que le contrôle ne peut pas détecter.
 
