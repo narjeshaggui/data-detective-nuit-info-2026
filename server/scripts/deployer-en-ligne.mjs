@@ -48,16 +48,22 @@ if (!existsSync(resolve(neptuneBe, 'prisma/migrations'))) {
   process.exit(1);
 }
 console.log('1/4 Migrations de Neptune (prisma migrate deploy)…');
+// Les migrations passent par la connexion directe : l'adresse « -pooler » de Neon (PgBouncer) ne les supporte pas
+const directe = (() => {
+  const u = new URL(cible);
+  u.hostname = u.hostname.replace('-pooler.', '.');
+  return u.toString();
+})();
 // Commande fixe, sans aucune valeur saisie : l'adresse passe par l'environnement seulement
 const migration = spawnSync('npx prisma migrate deploy', {
   cwd: neptuneBe,
-  env: { ...process.env, DATABASE_URL: cible },
+  env: { ...process.env, DATABASE_URL: directe },
   stdio: ['ignore', 'pipe', 'pipe'],
   shell: true,
   encoding: 'utf8',
 });
 // Prisma peut répéter l'adresse : on la masque avant d'afficher
-const masquer = (t) => (t ?? '').split(cible).join('<base en ligne>');
+const masquer = (t) => (t ?? '').split(cible).join('<base en ligne>').split(directe).join('<base en ligne>');
 if (migration.status !== 0) {
   console.error(masquer(migration.stdout) + masquer(migration.stderr));
   process.exit(1);
