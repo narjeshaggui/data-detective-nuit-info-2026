@@ -1,82 +1,153 @@
-﻿# 🌊 Neptune : module « Data Detective »
+﻿# 🌊 Neptune · Data Detective
 
-> **Peut-on faire confiance à ce résultat ?**
-> Défi BGH Experts & Conseils, Nuit de l'Info 2026.
->
-> *Le système détecte et explique. L'humain décide. Tout est enregistré.*
+### Peut-on faire confiance à ce résultat ?
 
-Le module se branche sur **la base de données du projet national Neptune** (tables `users`, `spots`,
-`surf_sessions`, DDL identique à leurs migrations). Il contrôle un résultat calculé à partir de ces données :
-l'**indice de pollution des spots de surf**.
+*Défi « Data Detective » de BGH Experts & Conseils, Nuit de l'Info 2026, sur le projet national **Neptune**.*
 
-Un bouton **« Vérifier ce résultat »**, placé à côté du classement, permet de :
+<p align="center">
+  <img src="docs/captures/01-accueil.png" alt="La page : le classement des spots les plus pollués et la carte des spots" width="900">
+</p>
 
-1. voir **d'où vient le chiffre** (règle de calcul, calcul pas à pas, requête SQL exécutée, sessions sources) ;
-2. **détecter** les données en double, manquantes ou impossibles ;
-3. **comparer** le résultat actuel et le résultat corrigé ;
-4. **accepter** la correction ou la **laisser à vérifier**, avec un nom et un motif enregistrés dans un
-   historique signé.
+Neptune permet aux surfeurs de signaler la pollution qu'ils rencontrent sur leurs spots. À partir de ces
+signalements, l'application affiche un chiffre simple : **l'indice de pollution de chaque spot**. Un surfeur
+qui lit « La Barre : 1,6 » va décider d'aller à l'eau ou non à cause de ce chiffre.
+
+Mais ce chiffre n'est juste que si les données le sont. Un formulaire envoyé deux fois, un signalement
+incomplet, une durée de session impossible, et le classement change sans que personne ne s'en rende compte.
+
+Nous avons donc ajouté à côté du résultat un bouton **« Vérifier ce résultat »**. Il montre d'où vient le
+chiffre, cherche les données douteuses, calcule ce que deviendrait le résultat après correction, et laisse un
+humain décider. Chaque décision est signée et reste consultable.
+
+> **Le système détecte et explique. L'humain décide. Tout est enregistré.**
 
 ---
 
 ## Sommaire
 
-1. [Démarrage rapide](#1-démarrage-rapide)
-2. [Le résultat contrôlé](#2-le-résultat-contrôlé)
-3. [Ce que voit l'utilisateur](#3-ce-que-voit-lutilisateur)
-4. [Les règles de contrôle](#4-les-règles-de-contrôle)
-5. [Principes de conception](#5-principes-de-conception)
-6. [Architecture](#6-architecture)
-7. [Base de données](#7-base-de-données)
-8. [API](#8-api)
-9. [Configuration](#9-configuration)
-10. [Tests](#10-tests)
-11. [Mode démo](#11-mode-démo)
-12. [Scénario de démo (2 minutes)](#12-scénario-de-démo-2-minutes)
-13. [Réponses préparées pour le jury](#13-réponses-préparées-pour-le-jury)
-14. [Correspondance avec l'énoncé](#14-correspondance-avec-lénoncé)
-15. [Limites connues et suite](#15-limites-connues-et-suite)
+1. [Le projet en une minute](#1-le-projet-en-une-minute)
+2. [Ce que demande le défi, et où le voir](#2-ce-que-demande-le-défi-et-où-le-voir)
+3. [Démarrer le projet](#3-démarrer-le-projet)
+4. [Visite guidée, écran par écran](#4-visite-guidée-écran-par-écran)
+5. [Comment ça marche](#5-comment-ça-marche)
+6. [Intégration au projet national Neptune](#6-intégration-au-projet-national-neptune)
+7. [Architecture du code](#7-architecture-du-code)
+8. [Base de données](#8-base-de-données)
+9. [API](#9-api)
+10. [Configuration](#10-configuration)
+11. [Tests et vérifications](#11-tests-et-vérifications)
+12. [Ce que le contrôle ne fait pas](#12-ce-que-le-contrôle-ne-fait-pas)
+13. [La démo en 2 minutes](#13-la-démo-en-2-minutes)
+14. [Questions que le jury pourrait poser](#14-questions-que-le-jury-pourrait-poser)
+15. [Choix techniques et crédits](#15-choix-techniques-et-crédits)
 
 ---
 
-## 1. Démarrage rapide
+## 1. Le projet en une minute
 
-### Prérequis
-
-| Outil | Version |
+| | |
 |---|---|
-| Node.js | 20.6 ou plus (testé avec 24) : `--env-file` est nécessaire |
-| PostgreSQL | 13 ou plus (testé avec 17) : `DROP DATABASE … WITH (FORCE)` est nécessaire |
+| **Le résultat contrôlé** | L'indice de pollution des spots de surf : la moyenne des niveaux de pollution signalés par les surfeurs (0 = aucune, 3 = forte). |
+| **Les données** | Les vraies tables de Neptune (`users`, `spots`, `surf_sessions`), avec leur schéma exact et leurs 42 spots officiels. |
+| **Ce que fait le contrôle** | Il montre le calcul et les données sources, détecte 3 types d'anomalies certaines (doublon, donnée manquante, valeur impossible) et 1 soupçon (doublon probable), puis compare le résultat actuel et le résultat corrigé. |
+| **Qui décide** | Toujours un humain : « Accepter la correction » ou « Laisser à vérifier », avec son nom et un motif obligatoires. |
+| **La trace** | Un historique signé (HMAC-SHA256) : une modification faite en douce dans la base est détectée. |
+| **Rejouer un cas** | En mode démo, on peut rejouer une incohérence ou en saisir une soi-même. **Rien n'est enregistré dans la base** : seules les décisions le sont. |
+| **IA** | Aucune. Des règles écrites, lisibles et testées : un outil qui parle de confiance doit être prévisible. |
 
-Stack : **PostgreSQL 17 · Node.js + Express 5 · React 19 + Vite**. Aucune IA. Seul service externe : les tuiles
-OpenStreetMap du fond de carte (la page et le contrôle fonctionnent sans elles).
+Quelques chiffres : **1** seule formule pour le résultat affiché et le résultat corrigé, **4** règles,
+**5** tests automatiques, **42** spots sur la carte, **0** donnée supprimée (une session corrigée est
+écartée, jamais effacée).
 
-### Installation
+---
+
+## 2. Ce que demande le défi, et où le voir
+
+L'énoncé du défi demande de prendre **un résultat déjà affiché** par l'application du sujet national et de
+permettre à l'utilisateur de vérifier s'il peut lui faire confiance. Voici chaque demande de l'énoncé, et
+l'endroit où le jury peut la voir.
+
+| Ce que demande l'énoncé | Où le voir | Section |
+|---|---|---|
+| Choisir un résultat affiché par l'application | Le classement « Spots les plus pollués » et la carte des spots | [4.1](#41-le-résultat-affiché) |
+| Consulter les données sources ou la règle de calcul | Onglet **Preuve** : règle, calcul pas à pas, requête SQL exécutée, sessions sources | [4.3](#43-doù-vient-le-chiffre--longlet-preuve) |
+| Montrer ce qui change si une donnée est manquante, incohérente ou en double | Onglet **Anomalies** et la phrase « Pourquoi le chiffre change ? » | [4.5](#45-ce-qui-change--longlet-anomalies) |
+| Rejouer un cas d'incohérence | **Rejouer une anomalie** et **Essayez vous-même** (mode démo) | [4.4](#44-rejouer-une-incohérence) |
+| Comparer le résultat initial et le résultat estimé après correction | Onglet **Avant / après**, **Aperçu corrigé**, carte animée | [4.6](#46-comparer-avant-et-après-correction) |
+| Accepter la correction ou laisser la donnée à vérifier | Deux boutons sur chaque anomalie | [4.7](#47-décider) |
+| Le choix et le motif restent consultables | Onglet **Historique**, signé et vérifiable | [4.8](#48-retrouver-le-choix-et-le-motif--lhistorique) |
+| Un seul résultat et un seul contrôle suffisent | Un résultat (l'indice des spots), un bouton | [4.2](#42-vérifier-ce-résultat) |
+| Intégration au projet national | Base de données de Neptune, schéma identique | [6](#6-intégration-au-projet-national-neptune) |
+
+Le détail critère par critère, avec l'état de chaque point, est dans [CHECKLIST-JURY.md](CHECKLIST-JURY.md).
+
+---
+
+## 3. Démarrer le projet
+
+### Ce qu'il faut installer
+
+| Outil | Version | Pourquoi |
+|---|---|---|
+| [Node.js](https://nodejs.org) | 20.6 ou plus (testé avec 24) | L'API et l'interface. L'option `--env-file` est nécessaire. |
+| [PostgreSQL](https://www.postgresql.org/download/) | 13 ou plus (testé avec 17) | La base. `DROP DATABASE … WITH (FORCE)` est nécessaire. |
+| Un navigateur récent | Chrome, Edge, Firefox | L'interface. |
+
+Une connexion internet n'est utile que pour le fond de la carte (voir [5.6](#56-la-carte)).
+
+### Étape 1 : créer la base
+
+Depuis le dossier du projet :
 
 ```powershell
-# 1. Créer la base « pollution » (ou tout remettre à zéro ; fonctionne même si l'API tourne)
 psql -U postgres -f db/setup.sql
-
-# 2. API (terminal 1)
-cd server
-copy .env.example .env      # puis remplir PGPASSWORD, JOURNAL_SECRET et DEMO_MODE=true (voir §9)
-npm install
-npm test                    # 5 tests, dans un schéma dédié : les données de démo ne sont pas touchées
-npm run dev                 # http://localhost:3001
-
-# 3. Interface (terminal 2)
-cd client
-npm install
-npm run dev                 # http://localhost:5173
 ```
 
-Si `psql` n'est pas reconnu sous Windows, utiliser `& "C:\Program Files\PostgreSQL\17\bin\psql.exe"`.
+Ce script crée la base `pollution`, y installe les tables de Neptune, les ajouts du module et les données de
+départ, puis affiche le classement attendu. On peut le relancer à tout moment pour **tout remettre à zéro**,
+même si l'API tourne.
 
-En développement, Vite redirige `/api/...` vers Express (port 3001) : pas de configuration CORS à prévoir.
+> Sous Windows, si `psql` n'est pas reconnu : `& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres -f db/setup.sql`
 
-### Vérifier que tout marche
+### Étape 2 : configurer et lancer l'API
 
-`db/setup.sql` affiche à la fin le classement attendu :
+```powershell
+cd server
+copy .env.example .env
+npm install
+```
+
+Ouvrir `server/.env` et remplir trois valeurs :
+
+| Variable | Valeur |
+|---|---|
+| `PGPASSWORD` | Le mot de passe de l'utilisateur `postgres` |
+| `JOURNAL_SECRET` | Une clé longue et aléatoire, générée avec `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `DEMO_MODE` | `true` pour la démo (outils pour rejouer des cas). Ne jamais l'activer en production. |
+
+Puis :
+
+```powershell
+npm test        # 5 tests, dans un schéma à part : les données de démo ne sont pas touchées
+npm run dev     # l'API démarre sur http://localhost:3001
+```
+
+### Étape 3 : lancer l'interface
+
+Dans un second terminal :
+
+```powershell
+cd client
+npm install
+npm run dev     # http://localhost:5173
+```
+
+Ouvrir **http://localhost:5173**. En développement, Vite transmet les appels `/api/...` à l'API : il n'y a
+rien d'autre à configurer.
+
+### Étape 4 : vérifier que tout marche
+
+La page doit afficher ce classement (c'est aussi ce que `db/setup.sql` affiche à la fin) :
 
 | Rang | Spot | Indice | Sessions |
 |---|---|---|---|
@@ -86,13 +157,214 @@ En développement, Vite redirige `/api/...` vers Express (port 3001) : pas de co
 | 4 | Carcavelos (Cascais) | 0,7 | 3 |
 | 5 | Fistral (Newquay) | 0,3 | 3 |
 
-La page `http://localhost:5173` doit afficher le même classement, avec la carte des spots à côté.
+### Si quelque chose ne marche pas
+
+| Symptôme | Cause probable | Solution |
+|---|---|---|
+| `psql` n'est pas reconnu | PostgreSQL n'est pas dans le PATH | Utiliser le chemin complet (voir étape 1) |
+| L'API s'arrête avec « JOURNAL_SECRET manquant » | `.env` incomplet | Remplir `JOURNAL_SECRET` (étape 2) |
+| La page affiche « Problème : … Vérifiez que le serveur Express (port 3001) et PostgreSQL sont démarrés » | L'API ou la base ne répond pas | Relancer `npm run dev` dans `server`, vérifier `PGPASSWORD` |
+| Pas de pastille « Mode démo » dans l'en-tête | `DEMO_MODE` n'est pas `true` | Mettre `DEMO_MODE=true` dans `.env` et relancer l'API |
+| La carte affiche « Fond de carte indisponible » | Pas de connexion internet | Normal hors ligne : les cercles et les valeurs restent justes |
+| Les données de la démo sont « sales » | Une démo précédente | Bouton **Réinitialiser**, ou relancer `db/setup.sql` |
 
 ---
 
-## 2. Le résultat contrôlé
+## 4. Visite guidée, écran par écran
 
-**Indice de pollution d'un spot** = moyenne des scores de ses sessions de surf.
+La visite suit l'ordre de l'énoncé : le résultat, d'où il vient, ce qui change quand une donnée est fausse,
+la comparaison, la décision, la trace.
+
+### 4.1 Le résultat affiché
+
+À l'ouverture, la page montre seulement le résultat, comme l'application le ferait : le classement des
+spots les plus pollués et la carte des spots. Aucun contrôle n'est lancé tant que l'utilisateur ne le demande
+pas. Chaque indice indique sur combien de sessions il repose (« basé sur 5 sessions ») : un chiffre basé sur
+3 signalements est plus fragile qu'un chiffre basé sur 300.
+
+La **carte** montre exactement les mêmes valeurs que la liste, à la position réelle des spots :
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/captures/02-carte-survol.png" alt="Survol d'un spot : la bulle reprend les valeurs de la liste"></td>
+    <td width="50%"><img src="docs/captures/02b-carte-cote-basque.png" alt="Zoom sur la côte basque"></td>
+  </tr>
+  <tr>
+    <td>Survoler une ligne de la liste allume son cercle sur la carte, et inversement. La bulle reprend l'indice, le rang et le nombre de sessions.</td>
+    <td>Le bouton <b>Côte basque</b> zoome sur la zone où plusieurs spots sont à quelques kilomètres les uns des autres.</td>
+  </tr>
+</table>
+
+| Sur la carte | Signification |
+|---|---|
+| Cercle (taille et couleur) | L'indice du spot. **Ce n'est pas une zone de pollution** : nous n'avons pas de données de surface, et la légende le dit. |
+| Numéro dans le cercle | Le rang du spot, le même que dans la liste |
+| Étiquette « nom · indice » | Affichée quand il y a la place ; sinon, la bulle de survol la remplace |
+| Cercle plus pâle | Indice basé sur peu de sessions |
+| Point gris | Spot de Neptune sans aucune session : pas d'indice |
+| Anneau orange (après vérification) | Une anomalie a été détectée sur ce spot ; en pointillé, elle vient d'un cas rejoué |
+
+### 4.2 Vérifier ce résultat
+
+<p align="center">
+  <img src="docs/captures/03-aucune-anomalie.png" alt="Vérification : aucune anomalie détectée, avec les limites du contrôle" width="620">
+</p>
+
+Le bouton **Vérifier ce résultat** ouvre le panneau de vérification. On peut aussi cliquer sur un seul spot
+(dans la liste ou sur la carte) pour ne vérifier que lui.
+
+Sur les données de départ, le contrôle répond « **Aucune anomalie détectée (4 règles)** ». Il ne dit jamais
+que le résultat est « fiable » : il dit ce qu'il a vérifié, et le bloc **Limites du contrôle** dit ce qu'il ne
+voit pas (voir [section 12](#12-ce-que-le-contrôle-ne-fait-pas)). Vérifier ne modifie rien dans la base.
+
+### 4.3 D'où vient le chiffre : l'onglet Preuve
+
+<p align="center">
+  <img src="docs/captures/04-preuve.png" alt="Onglet Preuve : règle de calcul, calcul pas à pas et session source" width="620">
+</p>
+
+L'onglet **Preuve** répond à la première question de l'énoncé : d'où vient ce chiffre ?
+
+- **La règle**, en français : indice = somme des scores ÷ nombre de sessions, avec le barème
+  (aucune 0, faible 1, modérée 2, forte 3).
+- **Le calcul pas à pas** pour chaque spot, par exemple `(3 + 2 + 1 + 0) = 6 ÷ 4 = 1,5` pour Grande Plage.
+- **Le lien calcul ↔ données** : survoler un nombre du calcul allume la session dont il vient (ici, le 3 est la
+  session de Léa du 14/11 à 9 h, niveau « forte », déchets et bactériologique).
+- **La requête SQL réellement exécutée** par l'application, pas une copie approximative.
+- **Les données sources** : les 18 sessions, avec surfeur, début, durée, niveau et types de pollution.
+
+### 4.4 Rejouer une incohérence
+
+L'énoncé demande de pouvoir **rejouer** un cas d'incohérence. En mode démo, la pastille de l'en-tête propose
+deux façons de le faire.
+
+**Rejouer une anomalie** : on choisit un doublon, une donnée manquante, une valeur impossible, ou un mystère
+(voir [4.9](#49-bonus--trouvez-lerreur)). Le classement est recalculé avec ce cas, par la même requête :
+
+<p align="center">
+  <img src="docs/captures/05-cas-rejoue.png" alt="Un doublon rejoué : Grande Plage passe en tête avec 1,8" width="900">
+</p>
+
+Ici, une session de Grande Plage a été « envoyée deux fois ». Grande Plage passe de 1,5 à **1,8** et devient
+1ʳᵉ. Un bandeau violet rappelle que **rien n'est enregistré dans la base** : le cas n'existe que le temps du
+calcul (voir [5.4](#54-un-cas-rejoué-nest-jamais-enregistré)).
+
+<table>
+  <tr>
+    <td width="45%"><img src="docs/captures/13-essayez.png" alt="Formulaire Essayez vous-même"></td>
+    <td>
+      <b>Essayez vous-même</b> : le jury saisit lui-même une session (spot, début, durée, niveau, types) et le
+      contrôle la juge. Les valeurs proposées reprennent une vraie session :
+      <ul>
+        <li>envoyée telle quelle → <b>doublon</b> ;</li>
+        <li>début décalé de 5 minutes → <b>doublon probable</b> (un soupçon) ;</li>
+        <li>un niveau sans aucun type → <b>donnée manquante</b> ;</li>
+        <li>durée 0 ou plus de 720 min, ou début dans le futur → <b>valeur impossible</b> ;</li>
+        <li>une session normale → <b>aucune anomalie</b>.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+### 4.5 Ce qui change : l'onglet Anomalies
+
+<p align="center">
+  <img src="docs/captures/06-anomalie.png" alt="Carte d'anomalie : doublon, pourquoi le chiffre change, actuel et corrigé" width="620">
+</p>
+
+Chaque anomalie a sa carte :
+
+- **Ce qui est détecté** : « Session #55e93ea4 : doublon de la session #0d2d32df ». Les identifiants sont des
+  UUID, comme dans Neptune, affichés en version courte.
+- **Sa gravité** : *anomalie certaine* (une correction est proposée) ou *soupçon* (rien n'est corrigé).
+- **Pourquoi le chiffre change ?** en une phrase : « Grande Plage (Biarritz) passe de 1,8 à 1,5 parce que la
+  session #55e93ea4 (Léa), score 3, est comptée deux fois […] La Barre (Anglet) repasse devant. »
+- **L'effet chiffré** : actuel 1,8 (rang 1, 5 sessions) → corrigé 1,5 (rang 2, 4 sessions), écart −0,3, et un
+  avertissement quand l'ordre du classement change.
+- **La règle et la requête** du contrôle, dépliables.
+
+### 4.6 Comparer avant et après correction
+
+<p align="center">
+  <img src="docs/captures/09-avant-apres.png" alt="Onglet Avant / après : tableau comparatif" width="620">
+</p>
+
+L'onglet **Avant / après** compare tout le classement : valeur actuelle, valeur corrigée, écart, rang et
+nombre de sessions. Le résultat corrigé est calculé **par la même requête** que le résultat affiché, en
+écartant les sessions en cause : on compare deux chiffres calculés exactement de la même façon.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/captures/07-apercu.png" alt="Aperçu corrigé dans le classement"></td>
+    <td width="50%"><img src="docs/captures/08-carte-apercu.png" alt="Aperçu corrigé sur la carte"></td>
+  </tr>
+  <tr>
+    <td>L'interrupteur <b>Aperçu corrigé</b> montre le classement comme si les corrections étaient acceptées : les lignes se déplacent, l'ancienne valeur est barrée. Rien n'est enregistré.</td>
+    <td>La carte suit : les cercles changent de taille, la bulle montre l'ancienne valeur barrée, l'anneau orange (pointillé pour un cas rejoué) marque le spot touché.</td>
+  </tr>
+</table>
+
+### 4.7 Décider
+
+<p align="center">
+  <img src="docs/captures/10-decision.png" alt="La décision : motif et deux boutons" width="620">
+</p>
+
+La décision revient toujours à un humain, avec deux choix :
+
+- **Accepter la correction** : la session est écartée du calcul (statut `ignoree`). Elle n'est **jamais
+  supprimée** : la preuve reste dans la base.
+- **Laisser à vérifier** : rien n'est modifié, mais la décision et son motif sont enregistrés.
+
+Le **nom** et le **motif** sont obligatoires (vérifiés aussi par le serveur). Des motifs courants sont
+proposés en un clic (« Formulaire envoyé deux fois », « Saisie en double »…), mais on peut écrire le sien.
+Un **soupçon** n'a que le bouton « Laisser à vérifier » : on ne corrige pas automatiquement ce qui n'est pas
+certain.
+
+Après une correction acceptée sur une vraie session, le spot affiche un badge **« corrigé (décision n°X) »**
+dans le classement. Une décision prise sur un cas rejoué est enregistrée dans l'historique, mais ne touche
+jamais les données réelles : elle n'affiche donc pas ce badge.
+
+### 4.8 Retrouver le choix et le motif : l'historique
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/captures/11-historique-intact.png" alt="Historique intact"></td>
+    <td width="50%"><img src="docs/captures/12-historique-falsifie.png" alt="Historique modifié après coup : falsification détectée"></td>
+  </tr>
+  <tr>
+    <td>Chaque décision : qui, quand, quelle règle, avant → après, le motif, la signature et l'empreinte des données au moment de la décision. Une décision prise sur un cas rejoué porte le badge « cas rejoué ».</td>
+    <td>Nous avons modifié le motif <b>directement dans la base</b>, sans passer par l'application. <b>Vérifier l'historique</b> le détecte : « La chaîne de signatures est rompue à la décision n°1 ».</td>
+  </tr>
+</table>
+
+### 4.9 Bonus : trouvez l'erreur
+
+<p align="center">
+  <img src="docs/captures/14-mystere.png" alt="Mode mystère : une anomalie cachée à trouver" width="900">
+</p>
+
+Le mode **Mystère** cache une anomalie au hasard, sans aucun indice : pas de pastille, pas d'anneau sur la
+carte, seul l'onglet Preuve est ouvert. Le jury cherche dans le calcul et les données sources, choisit son
+suspect, puis **Révéler** montre ce que le contrôle avait trouvé. C'est une façon de sentir à quel point une
+erreur de données est invisible à l'œil nu.
+
+### 4.10 Sur téléphone
+
+<p align="center">
+  <img src="docs/captures/15-mobile.png" alt="La page sur un écran de téléphone" width="300">
+</p>
+
+L'interface s'adapte aux petits écrans : la liste, la carte et le panneau s'empilent. Elle se pilote aussi au
+clavier (Tab, Entrée, Espace, Échap pour fermer le panneau) et suit le mode sombre du système.
+
+---
+
+## 5. Comment ça marche
+
+### 5.1 Le résultat : l'indice de pollution d'un spot
+
+**Indice d'un spot = moyenne des scores de ses sessions**, arrondie à 0,1.
 
 | Niveau signalé (`pollution_level`) | Score |
 |---|---|
@@ -101,410 +373,275 @@ La page `http://localhost:5173` doit afficher le même classement, avec la carte
 | `moderate` (modérée) | 2 |
 | `high` (forte) | 3 |
 
-Sont exclues du calcul :
+Ne sont pas comptées : les sessions rejetées par la modération de Neptune (`review_status = 'rejected'`) et
+celles écartées par une correction acceptée (`statut = 'ignoree'`).
 
-- les sessions rejetées par la modération de Neptune (`review_status = 'rejected'`) ;
-- les sessions écartées par une correction acceptée (`statut = 'ignoree'`).
+Voici la requête, telle qu'elle s'exécute ([server/resultat.js](server/resultat.js)) :
 
-Exemple affiché dans l'onglet **Preuve** pour Grande Plage : `(3 + 2 + 1 + 0) = 6 ÷ 4 = 1,5`.
+```sql
+SELECT sp.name || ' (' || sp.city || ')'              AS spot,
+       ROUND(AVG(score_pollution(s.pollution_level)), 1)::float AS indice,
+       COUNT(*)::int                                     AS nb_sessions,
+       SUM(score_pollution(s.pollution_level))::int      AS somme
+FROM surf_sessions s
+JOIN spots sp ON sp.id = s.spot_id
+WHERE s.statut <> 'ignoree'
+  AND s.review_status <> 'rejected'
+  AND NOT (s.id = ANY($1::uuid[]))      -- les sessions à écarter (vide pour le résultat réel)
+GROUP BY sp.id, sp.name, sp.city
+ORDER BY indice DESC, spot
+```
 
-Le score est défini **une seule fois**, par la fonction SQL `score_pollution` (`db/resultat-indice.sql`).
-Le calcul est fait **une seule fois**, par `server/resultat.js`, pour le résultat affiché comme pour le
-résultat corrigé (voir §5).
+### 5.2 Une seule formule pour le résultat affiché et le résultat corrigé
 
----
+C'est le point qui garantit la justesse de l'effet montré. Il n'y a **qu'une** fonction de calcul
+(`calculerClassement`) et **qu'une** définition du score (la fonction SQL `score_pollution`).
 
-## 3. Ce que voit l'utilisateur
+- Le résultat affiché : `calculerClassement(db, [])`.
+- Le résultat corrigé : `calculerClassement(db, [sessions en cause])`.
 
-### La page
+Le chiffre « après » ne peut donc pas être calculé autrement que le chiffre « avant ». Un test automatique le
+vérifie (voir [11](#11-tests-et-vérifications)).
 
-- **Classement « Spots les plus pollués »** : rang, indice, barre de 0 à 3, et « basé sur N sessions ».
-- **Carte des spots** : à côté du classement (ou dessous quand le panneau de vérification est ouvert).
-- **Bouton « Vérifier ce résultat »** : à l'ouverture, seul le résultat est affiché ; la vérification est
-  demandée par l'utilisateur. Cliquer sur un spot (dans la liste ou sur la carte) vérifie ce spot seulement.
+### 5.3 Les règles de contrôle
 
-### Le panneau de vérification
+Les règles portent sur les **vraies colonnes de Neptune**. Leurs limites sont celles que Neptune applique déjà
+à la saisie (entité `SurfSession` : durée de 1 à 720 minutes, niveau « aucune » sans type). Le contrôle
+retrouve donc ce qui a contourné cette validation : un import, une écriture directe en base, un bug.
 
-| Onglet | Contenu |
-|---|---|
-| **Preuve** | Règle en clair, calcul pas à pas, requête SQL réellement exécutée, sessions sources (surfeur, début, durée, niveau, types). Survoler un nombre du calcul allume la session d'où il vient. |
-| **Anomalies** | Une carte par anomalie : ce qui est détecté, la phrase « Pourquoi le chiffre change ? », l'effet (actuel → corrigé, rang, nombre de sessions), les boutons de décision. En bas, le bloc **Limites du contrôle**. |
-| **Avant / après** | Le classement actuel et le classement corrigé, côte à côte. |
-| **Historique** | Toutes les décisions : auteur, règle, avant → après, motif, empreinte des données. Bouton **Vérifier l'historique**. |
-
-Autres éléments :
-
-- **Aperçu corrigé** (interrupteur sur le classement) : le classement s'anime pour montrer ce qu'il serait si
-  les corrections proposées étaient acceptées. Rien n'est enregistré.
-- **Badge « corrigé (décision n°X) »** sur un spot dont une correction a été acceptée.
-- **Périmètre** : la vérification peut porter sur tous les spots ou sur un seul.
-
-### La carte des spots
-
-La carte montre **les mêmes valeurs que la liste** (elles viennent du même code,
-`client/src/components/affichage.js`), à la position réelle des 42 spots de Neptune, sur une vraie carte (**Leaflet** + fond **OpenStreetMap**).
-
-| Élément | Signification |
-|---|---|
-| Cercle (taille et couleur) | L'indice du spot, **pas une zone de pollution** |
-| Numéro dans le cercle | Le rang du spot, le même que dans la liste |
-| Étiquette « nom · indice » | Affichée quand il y a la place ; sinon, la bulle de survol la remplace |
-| Cercle plus pâle | Indice basé sur peu de sessions |
-| Point gris | Spot sans aucune session : pas d'indice |
-| Anneau orange | Anomalie détectée (après vérification) |
-| Anneau orange en pointillé | Anomalie venant d'un cas rejoué (démo) |
-| Trait fin | Relie un cercle écarté pour la lisibilité à la vraie position du spot |
-
-- **Survol lié** : survoler une ligne allume son cercle, et inversement. La bulle affiche le spot, l'indice,
-  le rang, le nombre de sessions et les anomalies.
-- **Clic** sur un cercle : vérifie ce spot, ou concentre la vérification sur lui si le panneau est ouvert.
-- **Zoom et déplacement** : boutons + / −, glisser, double-clic ; la molette zoome après un clic sur la carte
-  (elle ne bloque pas le défilement de la page). Raccourcis **Tous les spots** et **Côte basque** (plusieurs
-  spots à quelques kilomètres les uns des autres). Les cercles trop proches sont écartés et reliés à leur vraie
-  position par un trait.
-- **Aperçu corrigé** : les cercles changent de taille avec une animation ; la bulle montre l'ancienne valeur
-  barrée.
-- **Mode mystère** : aucun anneau, aucun indice.
-- **Sans connexion** : le fond de carte ne s'affiche pas (un message le dit), mais les cercles, les valeurs et
-  toutes les fonctions restent justes. Mention obligatoire « © les contributeurs d'OpenStreetMap » affichée.
-- Fond atténué en CSS pour que les cercles ressortent ; assombri en mode sombre. Accessible au clavier (Tab, puis
-  Entrée ou Espace).
-
----
-
-## 4. Les règles de contrôle
-
-Les règles portent sur les **vraies colonnes de Neptune**. Leurs limites reprennent la validation que
-Neptune applique déjà à la saisie (entité `SurfSession`) : le contrôle retrouve ce qui a contourné cette
-validation (import, écriture directe en base, bug).
-
-| Règle | Gravité | Condition | Effet proposé |
+| Règle | Gravité | Ce qu'elle cherche | Ce qu'elle propose |
 |---|---|---|---|
-| **Doublon** | certaine | Même `user_id`, `spot_id`, `started_at`, `ended_at`, `pollution_level` et `pollution_types` (formulaire envoyé deux fois). La plus ancienne (`created_at`) est l'originale. | Écarter la copie |
-| **Donnée manquante** | certaine | Un niveau de pollution signalé sans aucun `pollution_types` | Écarter la session |
-| **Valeur impossible** | certaine | `duration_minutes` hors de 1 à 720 ; `started_at` dans le futur ; `duration_minutes` différent de fin − début ; niveau « aucune » avec des types | Écarter la session |
-| **Doublon probable** | suspecte | Même surfeur, même spot, débuts à moins de 10 minutes (hors doublons exacts) | Aucune : « laisser à vérifier » seulement |
+| **Doublon** | certaine | Même surfeur, spot, début, fin, niveau et types (formulaire envoyé deux fois). La plus ancienne est l'originale. | Écarter la copie |
+| **Donnée manquante** | certaine | Un niveau de pollution signalé sans aucun type | Écarter la session |
+| **Valeur impossible** | certaine | Durée hors de 1 à 720 min ; début dans le futur ; durée différente de fin − début ; niveau « aucune » avec des types | Écarter la session |
+| **Doublon probable** | suspecte | Même surfeur, même spot, débuts à moins de 10 minutes (hors doublons exacts) | Rien : « laisser à vérifier » seulement |
 
-- Une anomalie **certaine** propose une correction : **Accepter la correction** ou **Laisser à vérifier**.
-- Un **soupçon** ne propose jamais de correction et ne change jamais le classement.
-- Les règles sont générées en SQL paramétré depuis `server/detective.config.js`.
+Chaque règle est une requête SQL paramétrée, générée depuis [server/detective.config.js](server/detective.config.js),
+et affichée telle qu'elle s'exécute. Par exemple, le doublon :
+
+```sql
+SELECT (ARRAY_AGG(id ORDER BY created_at, id))[1] AS original,
+       ARRAY_AGG(id ORDER BY created_at, id) AS ids
+FROM detective_sessions
+WHERE statut <> 'ignoree'
+GROUP BY user_id, spot_id, started_at, ended_at, pollution_level, pollution_types
+HAVING COUNT(*) > 1
+```
+
+### 5.4 Un cas rejoué n'est jamais enregistré
+
+L'énoncé demande de **rejouer** une incohérence, pas de salir les données de Neptune. Nous avons donc choisi
+qu'un cas rejoué n'existe que le temps d'un calcul :
+
+1. le navigateur garde seulement la « recette » du cas (par exemple « doublon de la session #0d2d32df ») ;
+2. à chaque contrôle, le serveur ouvre une transaction, y insère le cas, lance la vraie requête et les vraies
+   règles ;
+3. puis il **annule tout** (`ROLLBACK`). La base garde ses 18 sessions, quoi qu'il arrive.
+
+Le serveur ne fait pas confiance à la recette envoyée par le navigateur : il la revérifie entièrement (format
+des identifiants, type de cas, 30 cas au plus, mode démo actif), et refuse le reste (400, ou 404 hors mode
+démo).
+
+La **décision** prise sur un cas rejoué est, elle, enregistrée et signée, car l'énoncé demande que le choix et
+le motif restent consultables. Elle est marquée « cas rejoué » et n'est jamais appliquée aux données réelles.
+
+### 5.5 Les décisions et l'historique signé
+
+À chaque décision, le serveur :
+
+1. vérifie le nom (60 caractères au plus) et le motif (500 au plus) ;
+2. prend un verrou (`pg_advisory_xact_lock`) : deux clics simultanés donnent une seule décision ;
+3. **relance le contrôle** pour vérifier que l'anomalie existe toujours (sinon : 409, « déjà traitée ») ;
+4. refuse d'« accepter » un simple soupçon (400) ;
+5. écrit la décision, signée.
+
+La signature est un **HMAC-SHA256** calculé avec `JOURNAL_SECRET`, une clé qui n'est que dans le `.env` du
+serveur, jamais dans la base ni dans git. Chaque décision contient :
+
+- un numéro de séquence unique (1, 2, 3…) ;
+- la signature de la décision précédente : les décisions forment une **chaîne** ;
+- l'**empreinte SHA-256 des données** au moment de la décision (la liste des sessions et de leurs scores).
+
+**Vérifier l'historique** recalcule toute la chaîne. Une modification, une suppression ou une insertion faite
+directement dans la base casse la chaîne à l'endroit exact où elle a eu lieu.
+
+Nous sommes honnêtes sur la limite : la falsification est **détectée, pas empêchée**. Quelqu'un qui possède
+à la fois la clé du serveur et l'accès à la base pourrait tout recalculer.
+
+### 5.6 La carte
+
+- Une vraie carte, avec [Leaflet](https://leafletjs.com) et le fond [OpenStreetMap](https://www.openstreetmap.org),
+  atténué pour que les cercles ressortent (assombri en mode sombre).
+- Les valeurs viennent du même code que la liste ([affichage.js](client/src/components/affichage.js)) : la carte
+  et la liste ne peuvent pas se contredire.
+- Zoom avec les boutons + / −, le double-clic, ou la molette après un clic sur la carte (la molette ne bloque
+  pas le défilement de la page). Raccourcis **Tous les spots** et **Côte basque**.
+- Les cercles trop proches sont écartés et reliés à leur vraie position par un trait ; les étiquettes ne se
+  chevauchent jamais (sans place, la bulle de survol les remplace).
+- **Sans connexion**, seul le fond disparaît, avec un message. Les cercles, les valeurs et toutes les
+  fonctions restent justes.
 
 ---
 
-## 5. Principes de conception
+## 6. Intégration au projet national Neptune
 
-| Principe | Comment il est tenu |
+Le module ne tourne pas sur des données inventées pour l'occasion : il tourne sur **la base de Neptune**
+(dépôt `neptune-be`, branche `dev`).
+
+| Ce que nous avons repris de Neptune | D'où |
 |---|---|
-| **La vérification est demandée** | À l'ouverture, seul le résultat est affiché. |
-| **Une seule formule** | Le résultat corrigé est calculé par la même fonction (`resultat.js`) que le résultat affiché, en écartant des sessions via le paramètre `$1`. Un test le prouve. |
-| **La requête affichée est celle qui s'exécute** | L'onglet Preuve montre le texte exact de la requête. |
-| **Vérifier ne modifie rien** | Seule une décision écrit dans la base. |
-| **Un cas rejoué n'est jamais enregistré** | Voir ci-dessous. |
-| **On ne supprime jamais** | Une session corrigée passe au statut `ignoree` ; la preuve reste dans la base. |
-| **Ajouts seulement** | Aucune colonne existante de Neptune n'est modifiée. |
-| **Historique signé** | Toute falsification après coup est détectée. Voir ci-dessous. |
-| **Règles explicites, sans IA** | Un outil sur la confiance doit être prévisible et explicable. |
-| **Honnêteté** | L'application n'affirme jamais qu'un résultat est fiable : elle affiche « Aucune anomalie détectée (N règles) » et les **limites du contrôle**. |
-| **Fragilité visible** | Chaque indice indique « basé sur N sessions » ; la carte pâlit les indices basés sur peu de sessions. |
+| Les tables `users`, `spots`, `surf_sessions` et leurs types (enums), index et clés étrangères, **à l'identique** | Les migrations Prisma (`prisma/migrations/*/migration.sql`) |
+| Les 42 spots officiels, au statut `pending` | `prisma/seed-data/spots.json` et `scripts/seedSpots.ts` |
+| Les limites de validation d'une session (durée 1 à 720 min, niveau « aucune » sans type) | L'entité `src/domain/entities/SurfSession.ts` |
+| Le rôle de modération (`review_status`) : les sessions rejetées ne comptent pas | Le schéma de `surf_sessions` |
 
-### Les cas rejoués ne sont jamais enregistrés
+Les données de départ sont **propres** : 4 surfeurs fictifs (adresses `@exemple.test`, aucune connexion
+possible) et 18 sessions cohérentes avec la validation de Neptune. Aucune anomalie n'est stockée dans la base :
+elles ne sont que rejouées.
 
-Le défi demande de **rejouer** une incohérence, pas de salir les données. Donc :
+Nos ajouts sont **uniquement additifs** ([db/migration-detective.sql](db/migration-detective.sql)) : deux
+colonnes (`statut`, `origine`), une vue en lecture (`detective_sessions`) et la table de l'historique
+(`detective_decisions`). Aucune colonne existante de Neptune n'est modifiée.
 
-1. le navigateur garde seulement la « recette » du cas (par exemple « doublon de telle session ») ;
-2. à chaque contrôle, le serveur ouvre une transaction, insère le cas, exécute la vraie requête et les vraies
-   règles, puis **annule tout** (`ROLLBACK`) ;
-3. le classement réel de la base ne change pas : la base garde ses 18 sessions.
-
-La **décision** prise sur un cas rejoué est, elle, enregistrée et signée (le choix et le motif doivent rester
-consultables, comme l'exige le défi). Elle est marquée « cas rejoué » et n'est jamais appliquée aux données
-réelles.
-
-### L'historique signé
-
-- Chaque décision est signée en **HMAC-SHA256** avec `JOURNAL_SECRET` (dans `.env`, jamais dans la base ni
-  dans git).
-- Elle contient la signature de la décision précédente (chaîne), un numéro de séquence unique et
-  l'**empreinte SHA-256 des données** au moment de la décision.
-- **Vérifier l'historique** détecte toute modification, suppression ou insertion faite après coup dans la base.
-- Chaque décision est écrite dans une transaction qui prend `pg_advisory_xact_lock` : deux clics simultanés
-  donnent une seule décision, sans fourche dans la chaîne.
-- Limite assumée : la falsification est **détectée, pas empêchée**. Quelqu'un qui possède le secret ET l'accès
-  à la base pourrait tout recalculer.
+**Ce qui reste à faire** pour l'intégrer dans le dépôt Neptune lui-même (TypeScript, Clean Architecture,
+Prisma) : porter la migration en migration Prisma additive, la fonction de calcul en *use case*, les routes du
+module avec leurs tests, et poser le bouton dans l'interface `rt-fe`. La logique et le SQL restent les mêmes.
+Le plan détaillé est dans [CHECKLIST-JURY.md](CHECKLIST-JURY.md), section 4.
 
 ---
 
-## 6. Architecture
+## 7. Architecture du code
 
-Une application (le résultat) et un **module indépendant** qui s'y branche.
+Une application (le résultat) et un **module indépendant** qui s'y branche. Le module ne connaît pas Neptune :
+tout ce qui est propre à Neptune est dans un seul fichier de configuration.
 
 ```
-server/
-├── index.js               l'API du résultat + 1 ligne pour brancher le module
-├── resultat.js            LA fonction de calcul de l'indice (résultat affiché ET corrigé)
-├── detective.config.js    configuration du module pour Neptune (le seul fichier à adapter)
-├── detective/             le module, indépendant de l'application
-│   ├── index.js           routes /api/detective/... (contrôle, décisions, historique, démo)
-│   ├── regles.js          les règles → SQL paramétré
-│   ├── journal.js         historique signé HMAC-SHA256 + empreinte des données
-│   └── sql.js             validation des noms de colonnes
-└── test/detective.test.js 5 tests (node --test)
-
-client/src/
-├── App.jsx                la page
-├── components/            l'application : en-tête, classement, carte
-│   ├── Classement.jsx
-│   ├── Carte.jsx
-│   └── affichage.js       les valeurs montrées, partagées par la liste et la carte
-└── detective/             le module côté interface
-    ├── useDetective.js    l'état du module (contrôle, périmètre, aperçu, cas rejoués)
-    ├── api.js             appels à /api/detective
-    ├── BoutonConfiance.jsx, PanneauDetective.jsx, BadgeCorrige.jsx, BoutonApercu.jsx
-    ├── OngletPreuve.jsx, OngletAnomalies.jsx, OngletComparaison.jsx, OngletHistorique.jsx
-    ├── CarteAnomalie.jsx, LimitesControle.jsx, pourquoi.js, format.js
-    └── OutilsDemo.jsx, BandeauMystere.jsx, ToastDetective.jsx (démo)
-
-db/                        scripts SQL (voir §7)
+nuitinfo/
+├── db/                          scripts SQL (section 8)
+├── server/                      API : Node.js + Express 5
+│   ├── index.js                 le résultat + une ligne pour brancher le module
+│   ├── resultat.js              LA fonction de calcul (résultat affiché ET corrigé)
+│   ├── detective.config.js      tout ce qui est propre à Neptune : le seul fichier à adapter
+│   ├── detective/               le module, indépendant de l'application
+│   │   ├── index.js             routes : contrôle, décisions, historique, démo
+│   │   ├── regles.js            les règles → SQL paramétré
+│   │   ├── journal.js           historique signé (HMAC-SHA256) et empreinte des données
+│   │   └── sql.js               validation des noms de colonnes
+│   └── test/detective.test.js   5 tests automatiques
+├── client/                      interface : React 19 + Vite
+│   └── src/
+│       ├── App.jsx              la page
+│       ├── components/          l'application : en-tête, classement, carte
+│       │   └── affichage.js     les valeurs montrées, partagées par la liste et la carte
+│       └── detective/           le module côté interface : bouton, panneau, onglets, badge, démo
+└── docs/captures/               les captures d'écran de ce README
 ```
 
-### Brancher le module
-
-Côté serveur, une ligne suffit :
+Brancher le module sur une application Express tient en une ligne :
 
 ```js
 app.use('/api/detective', creerDetective({ pool, config: configDetective }));
 ```
 
-Côté interface : `useDetective()`, puis `BoutonConfiance` à côté du résultat et `PanneauDetective`.
-
-Le module **lit** la vue `detective_sessions` (spot, surfeur, score et heure locale en clair). Il **écrit**
-seulement le statut d'une session dans `surf_sessions` (après une décision acceptée) et les décisions dans
-`detective_decisions`.
+Côté interface : le hook `useDetective()`, le composant `BoutonConfiance` à côté du résultat, et
+`PanneauDetective`.
 
 ---
 
-## 7. Base de données
+## 8. Base de données
 
-`db/setup.sql` recrée la base `pollution` et exécute les fichiers dans cet ordre :
+`db/setup.sql` recrée la base `pollution` et exécute, dans l'ordre :
 
-| Ordre | Fichier | Contenu |
+| # | Fichier | Contenu |
 |---|---|---|
-| 1 | `db/neptune-schema.sql` | `users`, `spots`, `surf_sessions` et leurs enums : **copie exacte** du DDL des migrations Prisma de Neptune (branche `dev`). Rien n'y est modifié. |
-| 2 | `db/resultat-indice.sql` | La fonction `score_pollution(niveau)` : la seule définition du score. |
-| 3 | `db/migration-detective.sql` | Les ajouts du module, **additifs** (voir ci-dessous). |
-| 4 | `db/neptune-seed.sql` | Les 42 spots officiels de Neptune (`prisma/seed-data/spots.json`), 4 surfeurs fictifs, 18 sessions **correctes**. |
+| 1 | [neptune-schema.sql](db/neptune-schema.sql) | Les tables de Neptune, **copie exacte** de leurs migrations |
+| 2 | [resultat-indice.sql](db/resultat-indice.sql) | `score_pollution(niveau)` : la seule définition du score |
+| 3 | [migration-detective.sql](db/migration-detective.sql) | Les ajouts du module, additifs |
+| 4 | [neptune-seed.sql](db/neptune-seed.sql) | 42 spots, 4 surfeurs fictifs, 18 sessions correctes |
 
-Un autre script sert seulement à la démo : `db/demo-falsifier.sql` modifie à la main une décision dans la
-base, pour montrer que l'historique détecte la falsification.
+Un dernier script ne sert qu'à la démo : [demo-falsifier.sql](db/demo-falsifier.sql) modifie à la main une
+décision dans la base, pour montrer que l'historique le détecte.
 
-### Ajouts du module
-
-| Objet | Rôle |
+| Ajout du module | Rôle |
 |---|---|
 | `surf_sessions.statut` | `valide` (par défaut), `ignoree` (correction acceptée), `a_verifier` (laissée à vérifier) |
 | `surf_sessions.origine` | `reelle` (par défaut) ; `simulation` n'existe que dans la transaction annulée d'un cas rejoué |
-| Vue `detective_sessions` | Ce que lit le module : libellé du spot, surfeur, score, heure locale, niveau en français, types (hors sessions rejetées) |
-| Table `detective_decisions` | L'historique : décision, motif, auteur, avant / après, référence de la session, `simulation`, signature, chaînage |
-
-Les identifiants sont des UUID, comme dans Neptune ; l'interface les affiche en version courte (`#3f2a9c1e`).
+| Vue `detective_sessions` | Ce que lit le contrôle : spot, surfeur, score, heure locale, niveau et types en clair |
+| Table `detective_decisions` | L'historique : décision, motif, auteur, avant / après, référence, `simulation`, signatures, empreinte |
 
 ---
 
-## 8. API
-
-### Application
+## 9. API
 
 | Méthode | Route | Rôle |
 |---|---|---|
-| GET | `/api/classement` | Le classement des spots (le résultat affiché) |
-| GET | `/api/spots` | Les 42 spots avec leurs coordonnées (pour la carte) |
+| GET | `/api/classement` | Le résultat affiché |
+| GET | `/api/spots` | Les 42 spots et leurs coordonnées (carte) |
+| GET | `/api/detective/controle` | Le contrôle : preuve, anomalies, avant / après. Ne modifie rien. |
+| POST | `/api/detective/controle` | Pareil, avec des cas rejoués (annulés après le calcul) |
+| POST | `/api/detective/decisions` | Enregistre une décision : `acceptee` ou `a_verifier`, nom et motif obligatoires |
+| GET | `/api/detective/journal` | L'historique |
+| GET | `/api/detective/journal/verifier` | Recalcule la chaîne de signatures |
+| GET | `/api/detective/corrections` | Les corrections acceptées (badge « corrigé ») |
 
-### Module Data Detective (`/api/detective`)
+Routes de démo, disponibles seulement avec `DEMO_MODE=true` (sinon 404) : `GET /demo`,
+`POST /demo/injecter` (rejouer un cas), `POST /demo/ajouter` (essai libre), `POST /demo/reinitialiser`.
 
-| Méthode | Route | Rôle |
-|---|---|---|
-| GET | `/controle` | Lance le contrôle : preuve, anomalies, classement avant / après. Ne modifie rien. |
-| POST | `/controle` | Pareil, avec des cas rejoués (`scenario`) appliqués puis annulés |
-| POST | `/decisions` | Enregistre une décision : `type`, `mesure_id`, `decision` (`acceptee` ou `a_verifier`), `motif`, `utilisateur` (nom et motif obligatoires) |
-| GET | `/journal` | L'historique des décisions |
-| GET | `/journal/verifier` | Vérifie la chaîne de signatures et les empreintes |
-| GET | `/corrections` | Les corrections acceptées (pour le badge « corrigé ») |
-
-Routes de démo, disponibles seulement si `DEMO_MODE=true` (sinon 404) :
-
-| Méthode | Route | Rôle |
-|---|---|---|
-| GET | `/demo` | Indique que le mode démo est actif |
-| POST | `/demo/injecter` | Prépare un cas rejoué : doublon, donnée manquante, valeur impossible ou mystère |
-| POST | `/demo/ajouter` | Prépare un cas rejoué saisi à la main (« Essayez vous-même ») |
-| POST | `/demo/reinitialiser` | Efface l'historique et remet les statuts à `valide` |
-
-Codes d'erreur : **400** (demande invalide), **404** (démo désactivée), **409** (anomalie déjà traitée ou
-disparue, par exemple après un double clic).
+Codes d'erreur : **400** demande invalide, **404** mode démo désactivé, **409** anomalie déjà traitée.
 
 ---
 
-## 9. Configuration
+## 10. Configuration
 
-### `server/.env` (copié depuis `.env.example`, jamais commité)
+### `server/.env` (jamais commité ; modèle dans `.env.example`)
 
 | Variable | Rôle |
 |---|---|
-| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | Connexion PostgreSQL (`PGDATABASE=pollution`) |
-| `PORT` | Port de l'API (3001 par défaut) |
-| `JOURNAL_SECRET` | Clé qui signe l'historique. Longue et aléatoire : `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
-| `DEMO_MODE` | `true` pour activer les outils de démo. **Jamais en production.** |
+| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | Connexion à PostgreSQL (`PGDATABASE=pollution`) |
+| `PORT` | Port de l'API (3001) |
+| `JOURNAL_SECRET` | La clé qui signe l'historique |
+| `DEMO_MODE` | `true` pour les outils de démo, jamais en production |
 
 ### `server/detective.config.js`
 
-Le seul fichier à adapter pour contrôler un autre résultat ou une autre table :
+Le seul fichier à changer pour contrôler un autre résultat ou une autre table : la table lue, la table écrite,
+le regroupement et la valeur, les règles (clés du doublon, colonnes obligatoires, bornes, dates futures,
+incohérences, tolérance du doublon probable), les libellés, les **limites du contrôle** affichées, et la façon
+de rejouer chaque anomalie en démo.
 
-- la table ou vue lue, la table écrite, la colonne d'ordre, le regroupement et la valeur ;
-- les règles : clés du doublon, colonnes obligatoires, bornes, dates qui ne peuvent pas être dans le futur,
-  incohérences en SQL, tolérance du doublon probable ;
-- les libellés affichés, les colonnes des sessions sources, les **limites du contrôle** ;
-- la démo : comment rejouer chaque type d'anomalie.
-
-Les noms de colonnes sont validés (`sql.js`) et toutes les valeurs passent en paramètres SQL.
+Les noms de colonnes sont validés, et toutes les valeurs passent en paramètres SQL.
 
 ---
 
-## 10. Tests
+## 11. Tests et vérifications
 
 ```powershell
 cd server
 npm test
 ```
 
-Les 5 tests tournent sur le schéma Neptune, dans un schéma PostgreSQL dédié (`detective_test`) : les données
-de démo ne sont pas touchées.
+Les tests tournent sur le schéma de Neptune, dans un schéma PostgreSQL à part (`detective_test`) : les données
+de la démo ne sont jamais touchées.
 
 | Test | Ce qu'il prouve |
 |---|---|
-| **formule** | L'indice affiché et l'indice corrigé sortent de la même fonction ; exclusion des sessions `ignoree` et `rejected` ; cohérence avec la vue |
-| **règles** | Doublon, donnée manquante, valeurs impossibles et doublon probable détectés ; les sessions normales épargnées |
-| **mode démo** | Les routes `/demo` répondent 404 sans `DEMO_MODE=true` |
-| **cas rejoué** | Jamais enregistré, détecté par les vraies règles, décision tracée (`simulation = true`) ; scénario forgé refusé (400) |
-| **chaîne** | Un historique valide est intact ; une modification directe en base est détectée ; un double clic donne une seule décision (409) |
+| **formule** | L'indice affiché et l'indice corrigé sortent de la même fonction ; les sessions écartées et rejetées ne comptent pas ; la vue et le calcul sont cohérents |
+| **règles** | Les 4 règles trouvent leurs cas ; les sessions normales sont épargnées |
+| **mode démo** | Les routes de démo n'existent pas sans `DEMO_MODE=true` |
+| **cas rejoué** | Jamais enregistré (la base garde ses sessions), détecté par les vraies règles, décision tracée ; un scénario forgé est refusé |
+| **chaîne** | Un historique valide est intact ; une modification directe en base est détectée ; un double clic donne une seule décision |
+
+En plus des tests, nous avons rejoué toute la démo dans un navigateur automatisé, sur grand écran (1440 px) et
+sur téléphone (400 px) : vérification, survol, cas rejoués, aperçu, décision, historique, falsification,
+essais libres, mystère, carte. Aucune erreur dans la console. Les captures de ce README viennent de ce
+parcours.
 
 ---
 
-## 11. Mode démo
+## 12. Ce que le contrôle ne fait pas
 
-Activé par `DEMO_MODE=true` dans `server/.env`. Les outils apparaissent dans l'en-tête (pastille
-« Mode démo ») :
-
-| Outil | Effet |
-|---|---|
-| **Rejouer une anomalie** | Un doublon, une donnée manquante, une valeur impossible, ou **Mystère : trouvez l'erreur** (anomalie cachée au hasard, aucun indice affiché) |
-| **Essayez vous-même** | Formulaire : spot, début, durée, niveau, types. Les valeurs proposées reprennent une vraie session. |
-| **Réinitialiser** | Efface l'historique et les cas rejoués : retour à l'état de départ |
-
-Un bandeau violet rappelle que le classement montré inclut des cas simulés et que **rien n'est enregistré dans
-la base ; seules les décisions le sont**.
-
-Avec **Essayez vous-même** :
-
-| Saisie | Résultat |
-|---|---|
-| Valeurs proposées, envoyées telles quelles | Doublon |
-| Début décalé de 5 minutes | Doublon probable (soupçon : pas de bouton « Accepter ») |
-| Un niveau sans aucun type | Donnée manquante |
-| Durée 0 ou plus de 720, ou début dans le futur | Valeur impossible |
-| Une session normale | Aucune anomalie |
-
-> ⚠️ « Réinitialiser » efface l'historique : le mode démo ne doit jamais être actif dans l'application réelle.
-
----
-
-## 12. Scénario de démo (2 minutes)
-
-**Avant de commencer** : **Réinitialiser**. L'état de départ est toujours le même (18 sessions, aucune
-décision).
-
-| # | Durée | Action | Ce qu'on dit / montre |
-|---|---|---|---|
-| 1 | 10 s | Montrer le classement et la carte | « Voici ce que Neptune dit aux surfeurs. » La Barre 1ʳᵉ (1,6), Grande Plage 2ᵉ (1,5). Survoler un cercle : la ligne s'allume. |
-| 2 | 10 s | **Vérifier ce résultat** | « Aucune anomalie détectée (4 règles) ». « Ce n'est pas une garantie : les limites du contrôle sont affichées. » |
-| 3 | 20 s | Onglet **Preuve** | Le calcul `(3 + 2 + 1 + 0) = 6 ÷ 4 = 1,5`. Survoler le **3** : la session source (Léa, 14/11 9 h, niveau forte) s'allume. La requête exécutée. |
-| 4 | 15 s | **Mode démo → Un doublon → Rejouer une anomalie** | Grande Plage passe 1ʳᵉ avec 1,8. Anneau orange en pointillé sur la carte. Le bandeau dit que rien n'est enregistré. |
-| 5 | 20 s | Onglet **Anomalies**, puis **Aperçu corrigé** | Lire « Pourquoi le chiffre change ? ». Les spots échangent leur place, les cercles changent de taille. |
-| 6 | 15 s | Nom + motif « Formulaire envoyé deux fois » → **Accepter la correction** | La décision est enregistrée et signée. |
-| 7 | 10 s | Onglet **Historique** | Auteur, règle, avant → après, motif, empreinte, badge « cas rejoué ». |
-| 8 | 20 s | Terminal : `psql -U postgres -d pollution -f db/demo-falsifier.sql`, puis **Vérifier l'historique** | « Chaîne rompue à la décision n°1 » : la falsification est détectée. |
-
-**Bonus « Trouvez l'erreur » (30 s)** : **Mode démo → Mystère : trouvez l'erreur → Rejouer une anomalie**. Le
-jury choisit son suspect dans les sessions sources, puis **Révéler**.
-
-**Si le jury demande un autre cas** : **Une donnée manquante** ou **Une valeur impossible**, ou mieux, le
-laisser saisir lui-même avec **Essayez vous-même** (§11).
-
-**Plan B** : la vidéo de secours de l'équipe. Pour repartir de zéro en 5 secondes :
-`psql -U postgres -f db/setup.sql` (fonctionne même si l'API tourne).
-
----
-
-## 13. Réponses préparées pour le jury
-
-**C'est vraiment la base de Neptune ?**
-Oui. `db/neptune-schema.sql` est le DDL de leurs migrations, sans modification, et les 42 spots viennent de
-leur fichier de seed. Nos ajouts sont additifs (`migration-detective.sql`).
-
-**Pourquoi ces règles ?**
-Ce sont les trois problèmes nommés par le défi : doublon, donnée manquante, valeur impossible. Les limites
-sont celles que Neptune applique déjà à la saisie (durée de 1 à 720 minutes, niveau « aucune » sans type) : le
-contrôle retrouve ce qui a contourné cette validation. Le doublon probable n'est qu'un soupçon : il ne corrige
-jamais rien.
-
-**Vous avez mis de fausses données dans la base pour la démo ?**
-Non. Un cas rejoué n'existe que dans une transaction annulée. La base garde ses 18 sessions ; seules les
-décisions humaines sont enregistrées.
-
-**Votre historique, on peut le falsifier ?**
-On peut modifier la base, mais pas recalculer les signatures sans la clé du serveur : la falsification est
-détectée (démo, étape 8). Détectée, pas empêchée.
-
-**Vos « 4 règles » prouvent que les données sont justes ?**
-Non, et l'application le dit : voir « Limites du contrôle ». Le niveau signalé reste un ressenti.
-
-**Et si la valeur est légitime ?**
-C'est le rôle de « Laisser à vérifier » : rien n'est modifié, la décision et le motif sont tracés.
-
-**Le cercle sur la carte, c'est la zone polluée ?**
-Non, et la légende le dit : le cercle représente l'indice du spot (taille et couleur), pas une surface. Nous
-n'avons pas de données de zone.
-
-**Peut-il contrôler d'autres résultats ?**
-Oui. Le module est configurable (`detective.config.js`) et les règles s'appliquent à n'importe quelle table ou
-vue.
-
-**Pourquoi pas d'IA ?**
-Un outil qui juge la confiance doit être prévisible et explicable : chaque anomalie vient d'une règle écrite,
-visible, testée.
-
----
-
-## 14. Correspondance avec l'énoncé
-
-| Exigence du défi | Où c'est dans l'application |
-|---|---|
-| Choisir un résultat affiché | Classement « Spots les plus pollués » et carte des spots |
-| Consulter les données sources ou la règle de calcul | Onglet **Preuve** |
-| Montrer ce qui change si une donnée est manquante, incohérente ou en double | 3 règles certaines + 1 soupçon (§4), onglet **Anomalies** |
-| Rejouer un cas d'incohérence | **Rejouer une anomalie** et **Essayez vous-même**, jamais enregistrés |
-| Comparer résultat initial et résultat corrigé | Carte d'anomalie, onglet **Avant / après**, **Aperçu corrigé** |
-| Accepter la correction ou laisser à vérifier | Deux boutons par anomalie (un seul pour un soupçon) |
-| Le choix et le motif restent consultables | Onglet **Historique**, signé et vérifiable |
-| Un seul résultat, un seul contrôle | L'indice des spots, un bouton « Vérifier ce résultat » |
-| IA facultative | Aucune IA |
-
-Le détail, critère par critère, est dans [CHECKLIST-JURY.md](CHECKLIST-JURY.md).
-
----
-
-## 15. Limites connues et suite
-
-### Limites du contrôle (affichées dans l'application)
+Un outil qui parle de confiance doit dire ses propres limites. L'application les affiche dans le bloc
+**Limites du contrôle** :
 
 - Un niveau plausible mais faux (« faible » au lieu de « modérée ») passe toutes les règles.
 - Un surfeur qui sous-estime ou exagère toujours la pollution n'est pas détecté.
@@ -512,16 +649,89 @@ Le détail, critère par critère, est dans [CHECKLIST-JURY.md](CHECKLIST-JURY.m
 - Le niveau signalé est un ressenti : le contrôle vérifie la cohérence des données, pas la vérité.
 - Le contrôle propose ; c'est l'humain qui décide.
 
-### Intégration dans le dépôt Neptune (à faire)
+C'est pour cela que l'application n'écrit jamais « ce résultat est fiable », mais « aucune anomalie détectée
+(4 règles) ».
 
-Neptune est en TypeScript (Clean Architecture, Prisma, OpenAPI, Jest). La logique et le SQL restent les
-mêmes ; il faut les porter :
+---
 
-1. migration Prisma additive (`resultat-indice.sql` + `migration-detective.sql`) ;
-2. use case de l'indice de pollution (`resultat.js`) et sa route ;
-3. use cases et routes du module, avec les tests ;
-4. `JOURNAL_SECRET` dans leur configuration ;
-5. interface dans `rt-fe` : l'indice sur la fiche spot ou un classement, et les composants de
-   `client/src/detective/`.
+## 13. La démo en 2 minutes
 
-Le plan détaillé est dans [CHECKLIST-JURY.md](CHECKLIST-JURY.md), §4.
+Avant de commencer : **Réinitialiser** (pastille « Mode démo »). L'état de départ est toujours le même.
+
+| # | Durée | Action | Ce qu'on montre |
+|---|---|---|---|
+| 1 | 10 s | La page | Le classement et la carte. Survoler un cercle : sa ligne s'allume. |
+| 2 | 10 s | **Vérifier ce résultat** | « Aucune anomalie détectée (4 règles) », et les limites. |
+| 3 | 20 s | Onglet **Preuve** | `(3 + 2 + 1 + 0) = 6 ÷ 4 = 1,5`. Survoler le 3 : la session de Léa s'allume. |
+| 4 | 15 s | **Un doublon → Rejouer une anomalie** | Grande Plage passe 1ʳᵉ avec 1,8 ; anneau pointillé sur la carte ; « rien n'est enregistré ». |
+| 5 | 20 s | **Anomalies**, puis **Aperçu corrigé** | « Pourquoi le chiffre change ? » ; les lignes et les cercles bougent. |
+| 6 | 15 s | Nom + « Formulaire envoyé deux fois » → **Accepter la correction** | La décision est signée. |
+| 7 | 10 s | **Historique** | Auteur, règle, avant → après, motif, empreinte. |
+| 8 | 20 s | `psql -U postgres -d pollution -f db/demo-falsifier.sql`, puis **Vérifier l'historique** | « Chaîne rompue à la décision n°1 ». |
+
+Si le jury veut un autre cas : **Essayez vous-même**. S'il veut jouer : **Mystère : trouvez l'erreur**.
+
+Pour repartir de zéro en quelques secondes : `psql -U postgres -f db/setup.sql`.
+
+---
+
+## 14. Questions que le jury pourrait poser
+
+**C'est vraiment la base de Neptune ?**
+Oui. Le schéma est copié de leurs migrations sans modification, et les 42 spots viennent de leur fichier de
+données. Nos ajouts sont tous additifs.
+
+**Vous avez mis de fausses données dans la base pour la démo ?**
+Non. Un cas rejoué n'existe que dans une transaction annulée. La base garde ses 18 sessions ; seules les
+décisions humaines sont enregistrées.
+
+**Pourquoi ces règles ?**
+Ce sont les trois problèmes cités par l'énoncé : donnée manquante, incohérente, en double. Leurs limites sont
+celles que Neptune applique déjà à la saisie. Le doublon probable n'est qu'un soupçon : il ne corrige rien.
+
+**Comment être sûr que le chiffre corrigé est juste ?**
+Il est calculé par la même fonction et la même requête que le chiffre affiché, seule la liste des sessions
+écartées change. Un test le vérifie.
+
+**On peut falsifier votre historique ?**
+On peut modifier la base, mais pas refaire les signatures sans la clé du serveur : la falsification est
+détectée (démo, étape 8). Détectée, pas empêchée.
+
+**« Aucune anomalie », ça veut dire que les données sont justes ?**
+Non, et l'application le dit : voir les limites du contrôle. Le niveau signalé reste un ressenti.
+
+**Et si la valeur est légitime ?**
+C'est le rôle de « Laisser à vérifier » : rien n'est modifié, la décision et le motif sont tracés.
+
+**Le cercle sur la carte, c'est la zone polluée ?**
+Non, c'est l'indice du spot, et la légende le dit. Nous n'avons pas de données de surface.
+
+**Pourquoi pas d'IA ?**
+Un outil qui juge la confiance doit être prévisible : chaque anomalie vient d'une règle écrite, visible et
+testée.
+
+**Ça marche pour un autre résultat ?**
+Oui : le module est configurable ([detective.config.js](server/detective.config.js)) et s'applique à
+n'importe quelle table ou vue.
+
+---
+
+## 15. Choix techniques et crédits
+
+| Choix | Pourquoi |
+|---|---|
+| PostgreSQL 17 | La base de Neptune ; les règles sont du SQL lisible et exécuté tel quel |
+| Node.js + Express 5 | Une API simple ; le module se branche en une ligne |
+| React 19 + Vite | Une interface rapide à développer et à faire tourner |
+| Leaflet 1.9 | Une vraie carte, légère (une seule dépendance ajoutée à l'interface) |
+| Pas d'IA, pas d'authentification ajoutée, pas d'export | Rester sur ce que demande le défi : un résultat, un contrôle, une décision tracée |
+
+**Crédits**
+
+- Données et schéma : le projet national **Neptune** (Nuit de l'Info 2026).
+- Fond de carte : © les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright), données sous
+  licence ODbL.
+- Carte : [Leaflet](https://leafletjs.com) (licence BSD-2).
+
+*Réalisé pendant la Nuit de l'Info 2026, défi « Data Detective : peut-on faire confiance à ce résultat ? »
+de BGH Experts & Conseils.*
