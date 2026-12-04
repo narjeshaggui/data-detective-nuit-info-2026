@@ -215,6 +215,36 @@ Le contrôle y trouve déjà, sans rien rejouer, un **doublon probable** réel �
 | La carte affiche « Pas de connexion : fond de carte simplifié » | Pas de connexion internet | Normal hors ligne : un fond de secours (côtes simplifiées) remplace les tuiles, les cercles et les valeurs restent justes |
 | Les données de la démo sont « sales » | Une démo précédente | Bouton **Réinitialiser**, ou relancer `db/setup.sql` (base de démonstration seulement). Sur la base de Neptune, **Réinitialiser** remet toutes les sessions au statut « comptée » (`quality_status = included`) et vide notre historique `detective_decisions` ; il n'efface aucune session. |
 
+### Mettre en ligne (base hébergée + Vercel)
+
+L'application en ligne utilise une base PostgreSQL hébergée (par exemple [Neon](https://neon.tech), gratuit)
+qui reçoit **le schéma de Neptune, ses données de développement et nos ajouts**.
+
+1. **Créer la base** sur Neon (ou Supabase) et copier son adresse de connexion (`postgresql://…`).
+2. La coller dans `server/.env.enligne` (fichier jamais commité) : `DATABASE_URL_EN_LIGNE=postgresql://…`.
+3. **Remplir la base**, depuis `server/` (avec `neptune-be` cloné à côté de ce dépôt, dans `../neptune/`) :
+   ```powershell
+   node --env-file=.env --env-file=.env.enligne scripts/deployer-en-ligne.mjs
+   ```
+   Le script applique les migrations de Neptune (`prisma migrate deploy`), copie les 42 spots, les 27 sessions et
+   les seuls surfeurs qui les ont signalées (comptes de développement `@neptune.local`, mot de passe rendu
+   inutilisable), ajoute nos deux fichiers SQL, puis affiche le classement obtenu. Il est relançable et
+   n'affiche jamais l'adresse de la base.
+4. **Vercel** : importer le dépôt GitHub (racine du dépôt ; `vercel.json` règle l'installation, la
+   construction de `client/` et l'API `api/index.js`, qui sert la même application Express que `server/`).
+   Variables d'environnement à définir :
+
+   | Variable | Valeur |
+   |---|---|
+   | `DATABASE_URL` | L'adresse de la base hébergée (la même qu'à l'étape 2) |
+   | `JOURNAL_SECRET` | Une clé longue et aléatoire (différente de celle du poste local) |
+   | `DEMO_MODE` | `true` (outils de démo pour le jury) |
+
+5. Dans `neptune-fe`, `VITE_DATA_DETECTIVE_URL` peut alors pointer vers l'adresse Vercel.
+
+> En ligne, le mode démo est ouvert à tous : n'importe quel visiteur peut **Réinitialiser** (historique vidé,
+> statuts remis à « comptée »). Aucune session n'est jamais effacée, et les cas rejoués ne sont jamais écrits.
+
 ---
 
 ## 4. Visite guidée, écran par écran
@@ -660,8 +690,11 @@ tout ce qui est propre à Neptune est dans un seul fichier de configuration.
 ```
 nuitinfo/
 ├── db/                          scripts SQL (section 8)
+├── api/index.js                 point d'entrée Vercel : sert server/app.js (voir vercel.json)
 ├── server/                      API : Node.js + Express 5
-│   ├── index.js                 le résultat + une ligne pour brancher le module
+│   ├── app.js                   le résultat + une ligne pour brancher le module
+│   ├── index.js                 démarrage en local (port 3001)
+│   ├── scripts/deployer-en-ligne.mjs  remplit une base hébergée (section 3, « Mettre en ligne »)
 │   ├── resultat.js              LA fonction de calcul (résultat affiché ET corrigé)
 │   ├── detective.config.js      tout ce qui est propre à Neptune : le seul fichier à adapter
 │   ├── detective/               le module, indépendant de l'application
@@ -756,6 +789,7 @@ Codes d'erreur : **400** demande invalide, **404** mode démo désactivé, **409
 
 | Variable | Rôle |
 |---|---|
+| `DATABASE_URL` | Adresse complète d'une base hébergée (avec SSL) ; si elle est définie, elle remplace les variables `PG*` |
 | `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | Connexion à PostgreSQL : la base de Neptune (`neptune_dev` en local) ou la base de démonstration `pollution` |
 | `PORT` | Port de l'API (3001) |
 | `JOURNAL_SECRET` | La clé qui signe l'historique |

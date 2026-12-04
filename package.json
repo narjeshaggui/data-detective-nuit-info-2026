@@ -1,0 +1,9 @@
+{
+  "name": "data-detective-neptune",
+  "private": true,
+  "type": "module",
+  "description": "Déploiement Vercel : l'interface (client/) et l'API (server/, servie par api/index.js)",
+  "engines": {
+    "node": ">=20.6"
+  }
+}
