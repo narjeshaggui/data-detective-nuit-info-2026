@@ -254,10 +254,7 @@ button { font: inherit; color: inherit; }
   font: inherit; font-size: 0.85rem; font-weight: 600;
   cursor: pointer;
 }
-.bouton-apercu:hover:not(:disabled) { border-color: var(--principal); color: var(--texte); }
-.bouton-apercu:disabled { opacity: 0.55; cursor: not-allowed; }
-.apercu-groupe { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
-.apercu-indisponible { font-size: 0.85rem; color: var(--texte-2); }
+.bouton-apercu:hover { border-color: var(--principal); color: var(--texte); }
 .bouton-apercu:focus-visible { outline: none; box-shadow: var(--focus); }
 .bouton-apercu-interrupteur {
   position: relative; width: 2rem; height: 1.1rem; border-radius: 999px;

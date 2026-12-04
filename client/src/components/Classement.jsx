@@ -38,8 +38,10 @@ export default function Classement({ classement, detective, survol, setSurvol })
 
       {detective.apercu && (
         <p className="bandeau bandeau-apercu" role="status">
-          <strong>Aperçu :</strong> le classement si{' '}
-          {nbCorrections > 1 ? `les ${nbCorrections} corrections proposées étaient acceptées` : 'la correction proposée était acceptée'}.
+          <strong>Aperçu :</strong>{' '}
+          {nbCorrections === 0
+            ? 'aucune correction n’est proposée (pas d’anomalie certaine, seulement des soupçons ou rien) : le classement corrigé est identique au classement affiché.'
+            : `le classement si ${nbCorrections > 1 ? `les ${nbCorrections} corrections proposées étaient acceptées` : 'la correction proposée était acceptée'}.`}{' '}
           Rien n’est enregistré.
         </p>
       )}

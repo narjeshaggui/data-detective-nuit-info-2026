@@ -201,9 +201,9 @@ export function useDetective({ onDonneesModifiees } = {}) {
   const ouvert = etat === 'faite' && controle !== null && journal !== null;
   // Pendant « Trouvez l'erreur », tant que rien n'est révélé, aucun indice n'est affiché
   const cache = Boolean(mystere && !mystere.revele);
-  // Le bouton est visible dès que la vérification est ouverte ; il n'est actif que s'il y a une correction
+  // « Aperçu corrigé » marche dès que la vérification est ouverte ; sans correction proposée, le classement
+  // corrigé est simplement identique (et le bandeau le dit)
   const apercuVisible = ouvert && !cache;
-  const apercuPossible = apercuVisible && controle.anomalies.some((a) => a.gravite !== 'suspecte');
 
   return {
     etat,
@@ -218,8 +218,7 @@ export function useDetective({ onDonneesModifiees } = {}) {
     erreur,
     ouvert,
     cache,
-    apercu: apercu && apercuPossible,
-    apercuPossible,
+    apercu: apercu && apercuVisible,
     apercuVisible,
     setApercu,
     mystere,
