@@ -867,80 +867,132 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
 .evenement-meta { font-size: 0.82rem; color: var(--texte-3); margin-top: 0.15rem; }
 .evenement-meta strong { color: var(--texte-2); }
 
-/* ---------- Carte des spots ---------- */
-/* Sa largeur est fixée dans Carte.jsx pour que la carte (haute et étroite) tienne à l'écran */
+/* ---------- Carte des spots (Leaflet) ---------- */
 .carte-spots { container-type: inline-size; }
-.carte-corps { margin-top: 0.9rem; }
-.carte-cadre { position: relative; margin: 0 auto; }
-/* Carte large : la légende à côté de la carte plutôt qu'un grand vide de part et d'autre */
-@container (min-width: 540px) {
-  .carte-corps { display: flex; gap: 1.5rem; align-items: flex-start; }
-  .carte-cadre { margin: 0; flex: none; }
-  .carte-cote { flex: 1; min-width: 0; }
+.carte-corps { margin-top: 0.9rem; display: grid; gap: 1rem; }
+.carte-cadre { position: relative; }
+.carte-leaflet {
+  height: 380px;
+  border-radius: var(--rayon-petit);
+  border: 1px solid var(--bord);
+  background: #dfe8ec; /* couleur de mer, visible aussi hors connexion */
+  font: inherit;
+  z-index: 0; /* les panneaux Leaflet restent sous les bandeaux et le toast */
+}
+@container (min-width: 420px) { .carte-leaflet { height: 460px; } }
+/* Carte large : la légende à côté de la carte */
+@container (min-width: 600px) {
+  .carte-corps { grid-template-columns: minmax(0, 1fr) 200px; align-items: start; }
+  .carte-leaflet { height: min(620px, 72vh); }
   .carte-cote .carte-legende { margin-top: 0; }
 }
-.carte-cadre svg { display: block; width: 100%; height: auto; border-radius: var(--rayon-petit); }
-.carte-mer { fill: #e4eff5; }
-.carte-terre { fill: #f1eee6; stroke: #c9c1ad; stroke-width: 0.8; stroke-linejoin: round; }
-.carte-etiquette { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; fill: #a49c88; pointer-events: none; }
-.carte-etiquette-mer { font-style: italic; font-weight: 500; letter-spacing: 0.04em; fill: #7d9bb0; }
-.carte-etiquette-encart { font-size: 9px; letter-spacing: 0.02em; fill: var(--texte-3); }
-.carte-repere { fill: none; stroke: var(--texte-3); stroke-width: 0.8; }
-.carte-repere-trait { stroke: var(--texte-3); stroke-width: 0.6; stroke-dasharray: 3 3; }
-.carte-encart { fill: none; stroke: var(--texte-3); stroke-width: 1; }
-
-.spot { cursor: pointer; outline: none; }
-.spot-cercle { stroke-width: 1.2; transition: r 0.6s ease, cx 0.6s ease, cy 0.6s ease, fill 0.6s ease, fill-opacity 0.2s; }
-.spot.survole .spot-cercle, .spot:focus-visible .spot-cercle { fill-opacity: 0.95 !important; stroke: var(--texte) !important; stroke-width: 2; }
-.spot:focus-visible .spot-cercle { stroke: #f5b400 !important; stroke-width: 3; }
-.spot.choisi .spot-cercle { stroke: var(--principal) !important; stroke-width: 2.5; }
-.spot-rang { font-size: 10px; font-weight: 700; text-anchor: middle; fill: #fff; stroke: rgb(0 0 0 / 0.45); stroke-width: 1.6; paint-order: stroke; pointer-events: none; transition: x 0.6s ease, y 0.6s ease; }
-.spot-etiquette { font-size: 9.5px; font-weight: 600; fill: var(--texte); stroke: var(--surface); stroke-width: 2.6; stroke-linejoin: round; paint-order: stroke; pointer-events: none; transition: x 0.6s ease, y 0.6s ease; }
-.spot.survole .spot-etiquette, .spot.choisi .spot-etiquette { fill: var(--principal-fonce); }
-.spot-anneau { fill: none; stroke: var(--alerte-vif); stroke-width: 2.2; transition: r 0.6s ease, cx 0.6s ease, cy 0.6s ease; }
-.spot-anneau-rejoue { stroke-dasharray: 3 2.5; }
-.spot-vide { fill: #9aa5b0; stroke: #fff; stroke-width: 0.6; }
-.spot-vide.survole { fill: var(--texte-2); }
-.spot-lien line { stroke: var(--texte-3); stroke-width: 0.7; }
-.spot-lien circle { fill: var(--texte-3); }
-
-.carte-bulle {
-  position: absolute;
-  transform: translate(-50%, calc(-100% - 16px));
-  display: grid; gap: 0.1rem;
-  min-width: 10rem; max-width: 15rem;
-  padding: 0.5rem 0.7rem;
-  border: 1px solid var(--bord-fort);
-  border-radius: var(--rayon-petit);
-  background: var(--surface);
-  box-shadow: var(--ombre);
-  font-size: 0.82rem;
-  color: var(--texte-2);
-  pointer-events: none;
-  z-index: 2;
+.carte-hors-ligne {
+  position: absolute; left: 0.6rem; right: 0.6rem; bottom: 0.6rem; z-index: 500;
+  padding: 0.45rem 0.7rem; border-radius: var(--rayon-petit);
+  background: var(--alerte-fond); color: var(--alerte); font-size: 0.82rem;
 }
-.carte-bulle.dessous { transform: translate(-50%, 18px); }
-.carte-bulle.bord-gauche { transform: translate(-12px, calc(-100% - 16px)); }
-.carte-bulle.bord-droite { transform: translate(calc(-100% + 12px), calc(-100% - 16px)); }
-.carte-bulle.dessous.bord-gauche { transform: translate(-12px, 18px); }
-.carte-bulle.dessous.bord-droite { transform: translate(calc(-100% + 12px), 18px); }
+
+/* Raccourcis de cadrage */
+.carte-raccourcis { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.carte-raccourcis button {
+  padding: 0.3rem 0.75rem; border: 1px solid var(--bord-fort); border-radius: 999px;
+  background: var(--surface); font-size: 0.82rem; cursor: pointer; transition: background 0.15s, border-color 0.15s;
+}
+.carte-raccourcis button:hover { border-color: var(--principal); background: var(--principal-pale); }
+
+/* Contrôles Leaflet arrondis, aux couleurs de l'application */
+.carte-leaflet .leaflet-bar { border: none; border-radius: 10px; overflow: hidden; box-shadow: var(--ombre); }
+.carte-leaflet .leaflet-bar a { width: 32px; height: 32px; line-height: 32px; background: var(--surface); color: var(--texte); border-color: var(--bord); }
+.carte-leaflet .leaflet-bar a:hover { background: var(--surface-2); }
+.carte-leaflet .leaflet-control-attribution { font-size: 10px; background: rgb(255 255 255 / 0.75); border-top-left-radius: 6px; }
+.carte-leaflet:focus-visible { box-shadow: var(--focus); }
+/* Fond OpenStreetMap adouci : couleurs atténuées pour que les cercles ressortent */
+.carte-leaflet .leaflet-tile-pane { filter: saturate(0.35) brightness(1.06) contrast(0.92); }
+
+/* Un spot : un point d'ancrage (la vraie position), le corps peut être écarté */
+.leaflet-marker-icon.spot { overflow: visible; background: none; border: none; }
+.leaflet-marker-icon.spot:focus-visible { box-shadow: none; outline: none; }
+.spot-corps { position: absolute; left: 0; top: 0; transition: transform 0.6s ease; }
+.spot-cercle {
+  position: absolute;
+  width: var(--d, 10px); height: var(--d, 10px);
+  left: calc(var(--d, 10px) / -2); top: calc(var(--d, 10px) / -2);
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: hsl(var(--teinte, 20) 90% 50% / var(--opacite, 0.8));
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 5px hsl(var(--teinte, 20) 90% 50% / 0.18), 0 2px 8px rgb(16 32 48 / 0.3);
+  cursor: pointer;
+  transition: width 0.6s ease, height 0.6s ease, left 0.6s ease, top 0.6s ease, background 0.6s ease, transform 0.15s ease;
+}
+.spot-rang { font-size: 11px; font-weight: 700; line-height: 1; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.55); }
+.spot.survole .spot-cercle, .spot:focus-visible .spot-cercle { transform: scale(1.15); }
+.spot:focus-visible .spot-cercle { border-color: #f5b400; }
+.spot.choisi .spot-cercle { border-color: var(--principal); border-width: 3px; }
+
+.spot-etiquette {
+  position: absolute; top: 0; right: calc(var(--d, 10px) / 2 + 8px); transform: translateY(-50%);
+  padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+  font-size: 12px; font-weight: 600; color: var(--texte);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 1px 3px rgb(16 32 48 / 0.18);
+  pointer-events: none;
+  transition: right 0.6s ease, left 0.6s ease;
+}
+.spot-etiquette.a-droite { right: auto; left: calc(var(--d, 10px) / 2 + 8px); }
+.spot-etiquette.cachee { display: none; } /* pas de place à ce zoom : la bulle de survol la remplace */
+.spot.survole .spot-etiquette, .spot.choisi .spot-etiquette { color: var(--principal-fonce); }
+
+.spot-anneau {
+  display: none; position: absolute;
+  width: calc(var(--d, 10px) + 14px); height: calc(var(--d, 10px) + 14px);
+  left: calc((var(--d, 10px) + 14px) / -2); top: calc((var(--d, 10px) + 14px) / -2);
+  border: 2.5px solid var(--alerte-vif); border-radius: 50%;
+  pointer-events: none;
+  transition: width 0.6s ease, height 0.6s ease, left 0.6s ease, top 0.6s ease;
+  animation: anneau-pouls 1.8s ease-out infinite;
+}
+.spot-anneau.visible { display: block; }
+.spot-anneau.rejoue { border-style: dashed; }
+@keyframes anneau-pouls { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+.spot-lien { display: none; position: absolute; left: 0; top: -0.75px; height: 1.5px; background: var(--texte-3); transform-origin: 0 50%; pointer-events: none; }
+.spot-lien.visible { display: block; }
+.spot-lien::before { content: ''; position: absolute; left: -3px; top: -2.25px; width: 6px; height: 6px; border-radius: 50%; background: var(--texte-3); }
+
+/* Spot sans session : petit point gris, sans rang ni étiquette */
+.spot-vide .spot-cercle { --d: 10px; background: #9aa5b0; box-shadow: 0 1px 3px rgb(16 32 48 / 0.3); }
+.spot-vide .spot-rang, .spot-vide .spot-etiquette, .spot-vide .spot-anneau, .spot-vide .spot-lien { display: none; }
+.spot-vide.survole .spot-cercle { background: var(--texte-2); transform: scale(1.3); }
+
+/* Bulle de survol */
+.leaflet-tooltip.carte-bulle {
+  display: grid; gap: 0.1rem; min-width: 10rem; max-width: 15rem; white-space: normal;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--bord-fort); border-radius: var(--rayon-petit);
+  background: var(--surface); color: var(--texte-2); box-shadow: var(--ombre);
+  font: inherit; font-size: 0.82rem;
+}
+.leaflet-tooltip-top.carte-bulle::before { border-top-color: var(--surface); }
 .carte-bulle strong { color: var(--texte); }
 .carte-bulle-valeur { font-size: 1.15rem; font-weight: 700; color: var(--texte); }
 .carte-bulle-valeur small { font-size: 0.8rem; font-weight: 500; color: var(--texte-3); }
 .carte-bulle-alerte { color: var(--alerte); font-weight: 600; }
 
-.carte-legende { list-style: none; margin: 0.8rem 0 0; padding: 0; display: grid; gap: 0.3rem; font-size: 0.82rem; color: var(--texte-2); }
-.carte-legende li { display: flex; align-items: center; gap: 0.5rem; }
-.pastille { flex: none; width: 14px; height: 14px; border-radius: 50%; }
-.pastille-indice { background: linear-gradient(90deg, hsl(42 85% 48%), hsl(0 85% 48%)); opacity: 0.7; }
-.pastille-pale { background: hsl(21 85% 48%); opacity: 0.3; }
-.pastille-vide { width: 7px; height: 7px; margin: 0 3.5px; background: #9aa5b0; }
-.pastille-anomalie { border: 2.2px solid var(--alerte-vif); }
+/* Légende */
+.carte-legende { list-style: none; margin: 0.2rem 0 0; padding: 0; display: grid; gap: 0.45rem; font-size: 0.82rem; color: var(--texte-2); }
+.carte-legende li { display: flex; align-items: flex-start; gap: 0.5rem; }
+.pastille { flex: none; width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px var(--bord-fort); }
+.pastille-indice { background: linear-gradient(90deg, hsl(42 90% 50%), hsl(0 90% 50%)); }
+.pastille-pale { background: hsl(21 90% 50% / 0.45); }
+.pastille-vide { width: 9px; height: 9px; margin: 4px 2.5px 0; background: #9aa5b0; }
+.pastille-anomalie { border: 2.5px solid var(--alerte-vif); box-shadow: none; }
 
 @media (prefers-color-scheme: dark) {
-  .carte-mer { fill: #13283a; }
-  .carte-terre { fill: #22303d; stroke: #3a4b5c; }
-  .carte-etiquette { fill: #6f8091; }
-  .carte-etiquette-mer { fill: #5f86a3; }
-  .spot-vide { fill: #5d6b78; stroke: var(--surface); }
+  .carte-leaflet { background: #1b2733; }
+  .carte-leaflet .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(0.3) brightness(0.85) contrast(0.9); }
+  .carte-leaflet .leaflet-control-attribution { background: rgb(20 31 43 / 0.8); color: var(--texte-2); }
+  .carte-leaflet .leaflet-control-attribution a { color: var(--principal); }
+  .spot-cercle { border-color: #e6edf3; }
+  .spot-vide .spot-cercle { background: #6b7a8a; }
 }

@@ -48,7 +48,8 @@ Un bouton **« Vérifier ce résultat »**, placé à côté du classement, perm
 | Node.js | 20.6 ou plus (testé avec 24) : `--env-file` est nécessaire |
 | PostgreSQL | 13 ou plus (testé avec 17) : `DROP DATABASE … WITH (FORCE)` est nécessaire |
 
-Stack : **PostgreSQL 17 · Node.js + Express 5 · React 19 + Vite**. Aucune IA, aucun service externe.
+Stack : **PostgreSQL 17 · Node.js + Express 5 · React 19 + Vite**. Aucune IA. Seul service externe : les tuiles
+OpenStreetMap du fond de carte (la page et le contrôle fonctionnent sans elles).
 
 ### Installation
 
@@ -141,11 +142,13 @@ Autres éléments :
 ### La carte des spots
 
 La carte montre **les mêmes valeurs que la liste** (elles viennent du même code,
-`client/src/components/affichage.js`), à la position réelle des 42 spots de Neptune.
+`client/src/components/affichage.js`), à la position réelle des 42 spots de Neptune, sur une vraie carte (**Leaflet** + fond **OpenStreetMap**).
 
 | Élément | Signification |
 |---|---|
 | Cercle (taille et couleur) | L'indice du spot, **pas une zone de pollution** |
+| Numéro dans le cercle | Le rang du spot, le même que dans la liste |
+| Étiquette « nom · indice » | Affichée quand il y a la place ; sinon, la bulle de survol la remplace |
 | Cercle plus pâle | Indice basé sur peu de sessions |
 | Point gris | Spot sans aucune session : pas d'indice |
 | Anneau orange | Anomalie détectée (après vérification) |
@@ -155,12 +158,17 @@ La carte montre **les mêmes valeurs que la liste** (elles viennent du même cod
 - **Survol lié** : survoler une ligne allume son cercle, et inversement. La bulle affiche le spot, l'indice,
   le rang, le nombre de sessions et les anomalies.
 - **Clic** sur un cercle : vérifie ce spot, ou concentre la vérification sur lui si le panneau est ouvert.
-- **Côte basque agrandie** dans un encart (plusieurs spots à quelques kilomètres les uns des autres).
+- **Zoom et déplacement** : boutons + / −, glisser, double-clic ; la molette zoome après un clic sur la carte
+  (elle ne bloque pas le défilement de la page). Raccourcis **Tous les spots** et **Côte basque** (plusieurs
+  spots à quelques kilomètres les uns des autres). Les cercles trop proches sont écartés et reliés à leur vraie
+  position par un trait.
 - **Aperçu corrigé** : les cercles changent de taille avec une animation ; la bulle montre l'ancienne valeur
   barrée.
 - **Mode mystère** : aucun anneau, aucun indice.
-- Dessinée en **SVG, sans bibliothèque ni connexion** : elle fonctionne hors ligne. Le fond de carte est
-  simplifié. Accessible au clavier (Tab, puis Entrée ou Espace).
+- **Sans connexion** : le fond de carte ne s'affiche pas (un message le dit), mais les cercles, les valeurs et
+  toutes les fonctions restent justes. Mention obligatoire « © les contributeurs d'OpenStreetMap » affichée.
+- Fond atténué en CSS pour que les cercles ressortent ; assombri en mode sombre. Accessible au clavier (Tab, puis
+  Entrée ou Espace).
 
 ---
 
