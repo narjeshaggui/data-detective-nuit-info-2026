@@ -421,7 +421,10 @@ export function creerDetective({ pool, config }) {
     res.status(404).json({ erreur: 'Mode démo désactivé (mettre DEMO_MODE=true dans .env).' });
   });
 
-  router.get('/demo', (req, res) => res.json({ actif: true }));
+  router.get('/demo', async (req, res) => {
+    const modeleEssai = typeof config.modeleEssai === 'function' ? await config.modeleEssai(pool) : null;
+    res.json({ actif: true, modeleEssai });
+  });
 
   // Les types de cas que l'application sait fabriquer (config.injections)
   const typesInjectables = TYPES.filter((t) => config.injections?.[t]);

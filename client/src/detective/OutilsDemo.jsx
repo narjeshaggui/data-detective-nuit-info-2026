@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { TYPES_INJECTION } from './format.js';
+import { apiDetective } from './api.js';
 
 // Outils de démo : rejouer un cas d'incohérence devant le jury (jamais enregistré dans la base).
 // Volontairement discrets : ce ne sont pas des fonctions de l'application.
@@ -50,8 +51,8 @@ export default function OutilsDemo({ detective, spots = [] }) {
 }
 
 // « Essayez vous-même » : une session de surf saisie librement, pour prouver que la démo n'est pas scriptée.
-// Les valeurs par défaut reprennent une vraie session (Léa, Grande Plage, 14/11 9 h) : envoyées telles
-// quelles, elles créent un doublon.
+// Les valeurs de départ sont une vraie session de la base (fournie par le serveur) : envoyées telles
+// quelles, elles créent un doublon. Celles écrites ici ne servent que si le serveur n'en donne pas.
 const NIVEAUX = [
   { id: 'none', libelle: 'Aucune (0)' },
   { id: 'low', libelle: 'Faible (1)' },
@@ -76,6 +77,22 @@ function FormulaireEssai({ detective, spots, fermer }) {
   const [erreur, setErreur] = useState('');
 
   useEffect(() => premierChamp.current?.focus(), []);
+
+  // Une vraie session de la base comme point de départ
+  useEffect(() => {
+    let actif = true;
+    apiDetective.modeleEssai().then((m) => {
+      if (!actif || !m) return;
+      setSpot(m.spot);
+      setDebut(m.debut);
+      setDuree(String(m.duree));
+      setNiveau(m.niveau);
+      setTypes(m.types);
+    });
+    return () => {
+      actif = false;
+    };
+  }, []);
 
   const basculer = (t) => setTypes((liste) => (liste.includes(t) ? liste.filter((x) => x !== t) : [...liste, t]));
 

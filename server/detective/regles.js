@@ -9,8 +9,9 @@ import { ident, nombreSur } from './sql.js';
 
 const ACTIVES = `statut <> 'ignoree'`;
 
-// Référence courte d'une ligne : « #14 » (entier) ou « #3f2a9c1e » (début d'un UUID)
-export const ref = (id) => `#${typeof id === 'number' ? id : String(id).slice(0, 8)}`;
+// Référence courte d’une ligne : « #14 » (entier) ou « #3f2a9c1e » (fin d’un UUID : la fin, car des
+// identifiants générés en série, comme ceux des données de Neptune, partagent souvent le même début)
+export const ref = (id) => `#${typeof id === 'number' ? id : String(id).slice(-8)}`;
 const texteSql = (t) => `'${String(t).replace(/'/g, "''")}'`;
 
 export function construireRegles(config) {

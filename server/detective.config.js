@@ -109,6 +109,21 @@ export const configDetective = {
     },
   },
 
+  // « Essayez vous-même » : valeurs de départ du formulaire = une vraie session de la base (la plus récente
+  // qui compte dans l'indice). Envoyées telles quelles, elles créent donc un vrai doublon, quelle que soit la base.
+  async modeleEssai(db) {
+    const { rows: [m] } = await db.query(
+      `SELECT sp.name || ' (' || sp.city || ')' AS spot,
+              to_char(s.started_at AT TIME ZONE sp.timezone, 'YYYY-MM-DD"T"HH24:MI') AS debut,
+              s.duration_minutes AS duree, s.pollution_level::text AS niveau, s.pollution_types::text[] AS types
+       FROM surf_sessions s JOIN spots sp ON sp.id = s.spot_id
+       WHERE s.origine = 'reelle' AND s.statut = 'valide' AND s.review_status <> 'rejected'
+         AND cardinality(s.pollution_types) > 0
+       ORDER BY s.started_at DESC LIMIT 1`,
+    );
+    return m ?? null;
+  },
+
   // « Essayez vous-même » : transforme la saisie du jury en une session de Neptune.
   // Renvoie { erreur } ou { valeurs, groupe, description }. Les valeurs impossibles sont
   // volontairement acceptées : c'est le contrôle qui doit les trouver.

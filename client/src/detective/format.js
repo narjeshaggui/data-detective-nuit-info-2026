@@ -13,8 +13,9 @@ export const dateHeure = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle:
 
 export const pluriel = (n, mot, motPluriel = `${mot}s`) => `${n} ${n > 1 ? motPluriel : mot}`;
 
-// Référence courte d'une ligne : « #14 » (entier) ou « #3f2a9c1e » (début d'un UUID)
-export const ref = (id) => `#${typeof id === 'number' ? id : String(id).slice(0, 8)}`;
+// Référence courte d’une ligne : « #14 » (entier) ou « #3f2a9c1e » (fin d’un UUID : la fin, car des
+// identifiants générés en série, comme ceux des données de Neptune, partagent souvent le même début)
+export const ref = (id) => `#${typeof id === 'number' ? id : String(id).slice(-8)}`;
 // Le nom d'une ligne contrôlée, donné par la configuration du serveur (« session » pour Neptune)
 export const element = (controle) => controle?.libelles?.element ?? 'mesure';
 export const majuscule = (t) => t.charAt(0).toUpperCase() + t.slice(1);

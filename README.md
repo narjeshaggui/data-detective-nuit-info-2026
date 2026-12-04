@@ -10,7 +10,7 @@
 
 Neptune permet aux surfeurs de signaler la pollution qu'ils rencontrent sur leurs spots. À partir de ces
 signalements, l'application affiche un chiffre simple : **l'indice de pollution de chaque spot**. Un surfeur
-qui lit « La Barre : 1,6 » va décider d'aller à l'eau ou non à cause de ce chiffre.
+qui lit « Les Cavaliers : 2,4 » va décider d'aller à l'eau ou non à cause de ce chiffre.
 
 Mais ce chiffre n'est juste que si les données le sont. Un formulaire envoyé deux fois, un signalement
 incomplet, une durée de session impossible, et le classement change sans que personne ne s'en rende compte.
@@ -254,14 +254,16 @@ La **carte** montre exactement les mêmes valeurs que la liste, à la position r
 ### 4.2 Vérifier ce résultat
 
 <p align="center">
-  <img src="docs/captures/03-aucune-anomalie.png" alt="Vérification : aucune anomalie détectée, avec les limites du contrôle" width="620">
+  <img src="docs/captures/03-verification.png" alt="Vérification sur la base de Neptune : un soupçon trouvé à Grande Plage" width="620">
 </p>
 
 Le bouton **Vérifier ce résultat** ouvre le panneau de vérification. On peut aussi cliquer sur un seul spot
 (dans la liste ou sur la carte) pour ne vérifier que lui.
 
-Sur les données de départ, le contrôle répond « **Aucune anomalie détectée (4 règles)** ». Il ne dit jamais
-que le résultat est « fiable » : il dit ce qu'il a vérifié, et le bloc **Limites du contrôle** dit ce qu'il ne
+Sur la base de Neptune, le contrôle trouve tout de suite **un vrai soupçon** : à Grande Plage, deux sessions
+du même surfeur commencent à 5 minutes d'écart (#00000015 et #00000016). C'est un *doublon probable* : il ne
+corrige rien, un humain doit confirmer. Sur un spot sans problème, il répond « **Aucune anomalie détectée
+(4 règles)** ». Il ne dit jamais que le résultat est « fiable » : il dit ce qu'il a vérifié, et le bloc **Limites du contrôle** dit ce qu'il ne
 voit pas (voir [section 12](#12-ce-que-le-contrôle-ne-fait-pas)). Vérifier ne modifie rien dans la base.
 
 ### 4.3 D'où vient le chiffre : l'onglet Preuve
@@ -274,26 +276,28 @@ L'onglet **Preuve** répond à la première question de l'énoncé : d'où vient
 
 - **La règle**, en français : indice = somme des scores ÷ nombre de sessions, avec le barème
   (aucune 0, faible 1, modérée 2, forte 3).
-- **Le calcul pas à pas** pour chaque spot, par exemple `(3 + 2 + 1 + 0) = 6 ÷ 4 = 1,5` pour Grande Plage.
-- **Le lien calcul ↔ données** : survoler un nombre du calcul allume la session dont il vient (ici, le 3 est la
-  session de Léa du 14/11 à 9 h, niveau « forte », déchets et bactériologique).
+- **Le calcul pas à pas** pour chaque spot, avec les vraies valeurs de la base de Neptune, par exemple
+  `(3 + 2 + 3 + 2 + 2) = 12 ÷ 5 = 2,4` pour Les Cavaliers. Les valeurs touchées par une anomalie sont encadrées.
+- **Le lien calcul ↔ données** : survoler un nombre du calcul allume la session dont il vient (ici, le premier 3
+  des Cavaliers : session #00000001, surfeur « Dev Super Admin », 14/11 à 6 h, niveau « forte », chimique et
+  bactériologique).
 - **La requête SQL réellement exécutée** par l'application, pas une copie approximative.
-- **Les données sources** : les 18 sessions, avec surfeur, début, durée, niveau et types de pollution.
+- **Les données sources** : les 27 sessions de Neptune, avec surfeur, début, durée, niveau et types de pollution.
 
 ### 4.4 Rejouer une incohérence
 
-L'énoncé demande de pouvoir **rejouer** un cas d'incohérence. En mode démo, la pastille de l'en-tête propose
+L'énoncé demande de pouvoir **rejouer** un cas d'incohérence. En mode démo, la barre d’outils en haut de la page propose
 deux façons de le faire.
 
 **Rejouer une anomalie** : on choisit un doublon, une donnée manquante, une valeur impossible, ou un mystère
 (voir [4.9](#49-bonus--trouvez-lerreur)). Le classement est recalculé avec ce cas, par la même requête :
 
 <p align="center">
-  <img src="docs/captures/05-cas-rejoue.png" alt="Un doublon rejoué : Grande Plage passe en tête avec 1,8" width="900">
+  <img src="docs/captures/05-cas-rejoue.png" alt="Un doublon rejoué : Grande Plage passe de 2,0 à 2,1" width="900">
 </p>
 
-Ici, une session de Grande Plage a été « envoyée deux fois ». Grande Plage passe de 1,5 à **1,8** et devient
-1ʳᵉ. Un bandeau violet rappelle que **rien n'est enregistré dans la base** : le cas n'existe que le temps du
+Ici, la session #00000013 de Grande Plage (score 3) a été « envoyée deux fois ». Grande Plage passe de 2,0 à
+**2,1** et compte 8 sessions au lieu de 7. Un bandeau violet rappelle que **rien n'est enregistré dans la base** : le cas n'existe que le temps du
 calcul (voir [5.4](#54-un-cas-rejoué-nest-jamais-enregistré)).
 
 <table>
@@ -301,7 +305,8 @@ calcul (voir [5.4](#54-un-cas-rejoué-nest-jamais-enregistré)).
     <td width="45%"><img src="docs/captures/13-essayez.png" alt="Formulaire Essayez vous-même"></td>
     <td>
       <b>Essayez vous-même</b> : le jury saisit lui-même une session (spot, début, durée, niveau, types) et le
-      contrôle la juge. Les valeurs proposées reprennent une vraie session :
+      contrôle la juge. Les valeurs proposées sont une vraie session de la base (sur Neptune : la plus récente,
+      #00000014, Grande Plage, 02/12 à 7 h) :
       <ul>
         <li>envoyée telle quelle → <b>doublon</b> ;</li>
         <li>début décalé de 5 minutes → <b>doublon probable</b> (un soupçon) ;</li>
@@ -321,13 +326,16 @@ calcul (voir [5.4](#54-un-cas-rejoué-nest-jamais-enregistré)).
 
 Chaque anomalie a sa carte :
 
-- **Ce qui est détecté** : « Session #55e93ea4 : doublon de la session #0d2d32df ». Les identifiants sont des
-  UUID, comme dans Neptune, affichés en version courte.
+- **Ce qui est détecté** : « Session #537b3f64 : doublon de la session #00000013 ». Les identifiants sont des
+  UUID, comme dans Neptune, affichés en version courte (leurs 8 derniers caractères : les identifiants de
+  démonstration de Neptune ont tous le même début).
 - **Sa gravité** : *anomalie certaine* (une correction est proposée) ou *soupçon* (rien n'est corrigé).
-- **Pourquoi le chiffre change ?** en une phrase : « Grande Plage (Biarritz) passe de 1,8 à 1,5 parce que la
-  session #55e93ea4 (Léa), score 3, est comptée deux fois […] La Barre (Anglet) repasse devant. »
-- **L'effet chiffré** : actuel 1,8 (rang 1, 5 sessions) → corrigé 1,5 (rang 2, 4 sessions), écart −0,3, et un
+- **Pourquoi le chiffre change ?** en une phrase : « Grande Plage (Biarritz) passe de 2,1 à 2,0 parce que la
+  session #537b3f64 (Dev Waterman), score 3, est comptée deux fois : c'est une copie de la session #00000013. »
+- **L'effet chiffré** : actuel 2,1 (rang 2, 8 sessions) → corrigé 2,0 (rang 2, 7 sessions), écart −0,1, et un
   avertissement quand l'ordre du classement change.
+- Sous le doublon rejoué, le **vrai soupçon** de la base (#00000016 presque identique à #00000015) : seul
+  « Laisser à vérifier » est proposé.
 - **La règle et la requête** du contrôle, dépliables.
 
 ### 4.6 Comparer avant et après correction
@@ -480,10 +488,10 @@ HAVING COUNT(*) > 1
 L'énoncé demande de **rejouer** une incohérence, pas de salir les données de Neptune. Nous avons donc choisi
 qu'un cas rejoué n'existe que le temps d'un calcul :
 
-1. le navigateur garde seulement la « recette » du cas (par exemple « doublon de la session #0d2d32df ») ;
+1. le navigateur garde seulement la « recette » du cas (par exemple « doublon de la session #00000013 ») ;
 2. à chaque contrôle, le serveur ouvre une transaction, y insère le cas, lance la vraie requête et les vraies
    règles ;
-3. puis il **annule tout** (`ROLLBACK`). La base garde ses 18 sessions, quoi qu'il arrive.
+3. puis il **annule tout** (`ROLLBACK`). La base garde ses sessions (27 sur Neptune), quoi qu'il arrive.
 
 Le serveur ne fait pas confiance à la recette envoyée par le navigateur : il la revérifie entièrement (format
 des identifiants, type de cas, 30 cas au plus, mode démo actif), et refuse le reste (400, ou 404 hors mode
@@ -807,22 +815,22 @@ C'est pour cela que l'application n'écrit jamais « ce résultat est fiable »,
 
 ## 13. La démo en 2 minutes
 
-Avant de commencer : **Réinitialiser** (pastille « Mode démo »). L'état de départ est toujours le même.
+Avant de commencer : **Réinitialiser** (barre d’outils en haut de la page). L'état de départ est toujours le même.
 
 | # | Durée | Action | Ce qu'on montre |
 |---|---|---|---|
 | 1 | 10 s | La page | Le classement et la carte. Survoler un cercle : sa ligne s'allume. |
-| 2 | 10 s | **Vérifier ce résultat** | « Aucune anomalie détectée (4 règles) », et les limites. |
-| 3 | 20 s | Onglet **Preuve** | `(3 + 2 + 1 + 0) = 6 ÷ 4 = 1,5`. Survoler le 3 : la session de Léa s'allume. |
-| 4 | 15 s | **Un doublon → Rejouer une anomalie** | Grande Plage passe 1ʳᵉ avec 1,8 ; anneau pointillé sur la carte ; « rien n'est enregistré ». |
+| 2 | 10 s | **Vérifier ce résultat** | Un vrai soupçon dans la base de Neptune (Grande Plage, 2 sessions à 5 min d'écart), et les limites. |
+| 3 | 20 s | Onglet **Preuve** | `(3 + 2 + 3 + 2 + 2) = 12 ÷ 5 = 2,4`. Survoler le premier 3 : sa session s'allume. |
+| 4 | 15 s | **Un doublon → Rejouer une anomalie** | Grande Plage passe de 2,0 à 2,1 ; anneau pointillé sur la carte ; « rien n'est enregistré ». |
 | 5 | 20 s | **Anomalies**, puis **Aperçu corrigé** | « Pourquoi le chiffre change ? » ; les lignes et les cercles bougent. |
 | 6 | 15 s | Nom + « Formulaire envoyé deux fois » → **Accepter la correction** | La décision est signée. |
 | 7 | 10 s | **Historique** | Auteur, règle, avant → après, motif, empreinte. |
-| 8 | 20 s | `psql -U postgres -d pollution -f db/demo-falsifier.sql`, puis **Vérifier l'historique** | « Chaîne rompue à la décision n°1 ». |
+| 8 | 20 s | `psql -U postgres -d neptune_dev -f db/demo-falsifier.sql`, puis **Vérifier l'historique** | « Chaîne rompue à la décision n°1 ». |
 
 Si le jury veut un autre cas : **Essayez vous-même**. S'il veut jouer : **Mystère : trouvez l'erreur**.
 
-Pour repartir de zéro en quelques secondes : `psql -U postgres -f db/setup.sql`.
+Pour repartir de zéro : **Réinitialiser** (ou, sur la base de démonstration, `psql -U postgres -f db/setup.sql`).
 
 ---
 

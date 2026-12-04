@@ -23,6 +23,7 @@ export const apiDetective = {
   corrections: () => requete('/corrections'),
   decider: (corps) => post('/decisions', corps),
   demoActif: () => requete('/demo').then((r) => r.actif === true).catch(() => false),
+  modeleEssai: () => requete('/demo').then((r) => r.modeleEssai ?? null).catch(() => null),
   ajouter: (saisie, scenario = []) => post('/demo/ajouter', { ...saisie, scenario }),
   injecter: (type, scenario = []) => post('/demo/injecter', { type, scenario }),
   reinitialiser: () => post('/demo/reinitialiser'),

@@ -694,6 +694,7 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
 .bouton-demo-discret:hover:not(:disabled) { background: #e3f4f5; color: #0a6e7a; }
 .outils-demo-separateur { width: 1px; height: 1.1rem; background: #d9e2ec; }
 .outils-demo { position: relative; }
+@media (max-width: 640px) { .outils-demo-separateur { display: none; } }
 
 /* « Essayez vous-même » : petit formulaire sous la pastille Mode démo */
 .essai-panneau {
