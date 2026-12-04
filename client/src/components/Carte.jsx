@@ -53,11 +53,16 @@ const ETIQUETTES = [
 ];
 
 // ---------- Encodage d'un spot ----------
-const rayon = (indice) => 4 + 3 * Math.min(indice, INDICE_MAX); // 0 → 4 px, 3 → 13 px
+const rayon = (indice) => 7 + 3 * Math.min(indice, INDICE_MAX); // 0 → 7, 3 → 16 : assez grand pour le rang
 // Couleur : jaune orangé (faible) → rouge (forte)
 const couleur = (indice) => `hsl(${Math.round(42 - (42 * Math.min(indice, INDICE_MAX)) / INDICE_MAX)} 85% 48%)`;
 // Fiabilité : plus pâle quand l'indice repose sur peu de sessions
 const opacite = (nb) => 0.25 + (0.4 * Math.min(nb, 5)) / 5;
+
+// Étiquette permanente : nom court du spot (sans la ville) et indice, comme dans la liste
+const nomCourt = (spot) => spot.replace(/\s*\(.*\)$/, '');
+const TAILLE_ETIQUETTE = 9.5;
+const largeurTexte = (t) => t.length * TAILLE_ETIQUETTE * 0.55;
 
 // Écarte les cercles qui se chevauchent ; un trait relie chacun à sa vraie position
 function ecarter(marqueurs) {
@@ -98,9 +103,24 @@ export default function Carte({ classement, spots, detective, survol, setSurvol 
     if (l) avec.push({ ...s, l, zoom, vx, vy, r: rayon(l.indice) });
     else sansIndice.push({ ...s, zoom, vx, vy });
   }
-  const avecIndice = [...ecarter(avec.filter((m) => m.zoom)), ...ecarter(avec.filter((m) => !m.zoom))];
+  const avecIndice = [...ecarter(avec.filter((m) => m.zoom)), ...ecarter(avec.filter((m) => !m.zoom))].map((m) => {
+    // À gauche (la mer, sur cette côte atlantique), sauf si l'étiquette sortirait du cadre ou de l'encart
+    const texte = `${nomCourt(m.spot)} · ${nombre(m.l.indice)}`;
+    const bordGauche = m.zoom ? ENCART.x : 0;
+    const aGauche = m.x - m.r - 7 - largeurTexte(texte) > bordGauche + 2;
+    return { ...m, texte, aGauche };
+  });
 
   const actif = avecIndice.find((m) => m.spot === survol) ?? sansIndice.find((m) => m.spot === survol);
+  // La bulle reste dans le cadre : dessous près du haut, alignée sur le bord près des côtés
+  const bulle = actif && {
+    x: ((actif.x ?? actif.vx) / L) * 100,
+    y: ((actif.y ?? actif.vy) / H) * 100,
+  };
+  if (bulle) {
+    bulle.dessous = bulle.y < 22;
+    bulle.bord = bulle.x < 28 ? 'gauche' : bulle.x > 72 ? 'droite' : null;
+  }
   const cadreZoom = [projeter([ZOOM.lngMin, ZOOM.latMax]), projeter([ZOOM.lngMax, ZOOM.latMin])];
 
   return (
@@ -112,154 +132,175 @@ export default function Carte({ classement, spots, detective, survol, setSurvol 
         </div>
       </header>
 
-      {/* Largeur bornée par la hauteur de l'écran : la carte entière reste visible */}
-      <div className="carte-cadre" style={{ width: `min(100%, calc(78vh * ${(L / H).toFixed(3)}), 420px)` }}>
-        <svg viewBox={`0 0 ${L.toFixed(1)} ${H.toFixed(1)}`} role="img" aria-label="Carte des spots de Neptune et de leur indice de pollution">
-          <rect className="carte-mer" width={L} height={H} />
-          {TERRES_D.map((d, i) => (
-            <path key={i} className="carte-terre" d={d} />
-          ))}
-          {ETIQUETTES.map((e) => {
-            const [x, y] = projeter(e.p);
-            return (
-              <text key={e.texte} x={x} y={y} textAnchor={e.fin ? 'end' : 'start'} className={e.mer ? 'carte-etiquette carte-etiquette-mer' : 'carte-etiquette'}>
-                {e.texte}
-              </text>
-            );
-          })}
-
-          {/* Repère de la côte basque et son agrandissement */}
-          <rect
-            className="carte-repere"
-            x={cadreZoom[0][0]}
-            y={cadreZoom[0][1]}
-            width={cadreZoom[1][0] - cadreZoom[0][0]}
-            height={cadreZoom[1][1] - cadreZoom[0][1]}
-          />
-          <line className="carte-repere-trait" x1={cadreZoom[0][0]} y1={cadreZoom[0][1]} x2={ENCART.x + ENCART.l} y2={ENCART.y} />
-          <line className="carte-repere-trait" x1={cadreZoom[0][0]} y1={cadreZoom[1][1]} x2={ENCART.x + ENCART.l} y2={ENCART.y + ENCART.h} />
-          <svg x={ENCART.x} y={ENCART.y} width={ENCART.l} height={ENCART.h} overflow="hidden">
-            <rect className="carte-mer" width={ENCART.l} height={ENCART.h} />
-            <path className="carte-terre" d={TERRE_ZOOM_D} transform={`translate(${-ENCART.x} ${-ENCART.y})`} />
-          </svg>
-          <rect className="carte-encart" x={ENCART.x} y={ENCART.y} width={ENCART.l} height={ENCART.h} />
-          <text className="carte-etiquette carte-etiquette-encart" x={ENCART.x + 4} y={ENCART.y + 11}>
-            Côte basque (agrandie)
-          </text>
-
-          {/* Spots sans session : gris, pas d'indice */}
-          {sansIndice.map((m) => (
-            <circle
-              key={m.spot}
-              className={`spot-vide${survol === m.spot ? ' survole' : ''}`}
-              cx={m.vx}
-              cy={m.vy}
-              r={2.4}
-              onMouseEnter={() => setSurvol(m.spot)}
-              onMouseLeave={() => setSurvol(null)}
+      <div className="carte-corps">
+        {/* Largeur bornée par la hauteur de l'écran : la carte entière reste visible */}
+        <div className="carte-cadre" style={{ width: `min(100%, calc(78vh * ${(L / H).toFixed(3)}), 420px)` }}>
+          <svg viewBox={`0 0 ${L.toFixed(1)} ${H.toFixed(1)}`} role="img" aria-label="Carte des spots de Neptune et de leur indice de pollution">
+            <rect className="carte-mer" width={L} height={H} />
+            {TERRES_D.map((d, i) => (
+              <path key={i} className="carte-terre" d={d} />
+            ))}
+            {ETIQUETTES.map((e) => {
+              const [x, y] = projeter(e.p);
+              return (
+                <text key={e.texte} x={x} y={y} textAnchor={e.fin ? 'end' : 'start'} className={e.mer ? 'carte-etiquette carte-etiquette-mer' : 'carte-etiquette'}>
+                  {e.texte}
+                </text>
+              );
+            })}
+  
+            {/* Repère de la côte basque et son agrandissement */}
+            <rect
+              className="carte-repere"
+              x={cadreZoom[0][0]}
+              y={cadreZoom[0][1]}
+              width={cadreZoom[1][0] - cadreZoom[0][0]}
+              height={cadreZoom[1][1] - cadreZoom[0][1]}
             />
-          ))}
-
-          {/* Spots avec un indice : trait vers la vraie position si le cercle a été écarté */}
-          {avecIndice.map((m) =>
-            Math.hypot(m.x - m.vx, m.y - m.vy) > 1.5 ? (
-              <g key={`lien-${m.spot}`} className="spot-lien">
-                <line x1={m.vx} y1={m.vy} x2={m.x} y2={m.y} />
-                <circle cx={m.vx} cy={m.vy} r={1.6} />
-              </g>
-            ) : null,
-          )}
-          {avecIndice.map((m) => {
-            const nbAnomalies = anomaliesParSpot.get(m.spot) ?? 0;
-            const choisi = detective.groupe === m.spot;
-            const libelle = `${m.spot} : indice ${nombre(m.l.indice)}, rang ${m.l.rang}, basé sur ${pluriel(m.l.nb_sessions, 'session')}${
-              nbAnomalies ? `, ${pluriel(nbAnomalies, 'anomalie')}` : ''
-            }`;
-            return (
-              <g
+            <line className="carte-repere-trait" x1={cadreZoom[0][0]} y1={cadreZoom[0][1]} x2={ENCART.x + ENCART.l} y2={ENCART.y} />
+            <line className="carte-repere-trait" x1={cadreZoom[0][0]} y1={cadreZoom[1][1]} x2={ENCART.x + ENCART.l} y2={ENCART.y + ENCART.h} />
+            <svg x={ENCART.x} y={ENCART.y} width={ENCART.l} height={ENCART.h} overflow="hidden">
+              <rect className="carte-mer" width={ENCART.l} height={ENCART.h} />
+              <path className="carte-terre" d={TERRE_ZOOM_D} transform={`translate(${-ENCART.x} ${-ENCART.y})`} />
+            </svg>
+            <rect className="carte-encart" x={ENCART.x} y={ENCART.y} width={ENCART.l} height={ENCART.h} />
+            <text className="carte-etiquette carte-etiquette-encart" x={ENCART.x + 4} y={ENCART.y + 11}>
+              Côte basque (agrandie)
+            </text>
+  
+            {/* Spots sans session : gris, pas d'indice */}
+            {sansIndice.map((m) => (
+              <circle
                 key={m.spot}
-                className={`spot${survol === m.spot ? ' survole' : ''}${choisi ? ' choisi' : ''}`}
-                role="button"
-                tabIndex={0}
-                aria-label={libelle}
+                className={`spot-vide${survol === m.spot ? ' survole' : ''}`}
+                cx={m.vx}
+                cy={m.vy}
+                r={2.4}
                 onMouseEnter={() => setSurvol(m.spot)}
                 onMouseLeave={() => setSurvol(null)}
-                onFocus={() => setSurvol(m.spot)}
-                onBlur={() => setSurvol(null)}
-                onClick={() => cliquerSpot(detective, m.spot)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    cliquerSpot(detective, m.spot);
-                  }
-                }}
-              >
-                {verifie && nbAnomalies > 0 && (
+              />
+            ))}
+  
+            {/* Spots avec un indice : trait vers la vraie position si le cercle a été écarté */}
+            {avecIndice.map((m) =>
+              Math.hypot(m.x - m.vx, m.y - m.vy) > m.r * 0.8 ? (
+                <g key={`lien-${m.spot}`} className="spot-lien">
+                  <line x1={m.vx} y1={m.vy} x2={m.x} y2={m.y} />
+                  <circle cx={m.vx} cy={m.vy} r={1.6} />
+                </g>
+              ) : null,
+            )}
+            {avecIndice.map((m) => {
+              const nbAnomalies = anomaliesParSpot.get(m.spot) ?? 0;
+              const choisi = detective.groupe === m.spot;
+              const libelle = `${m.spot} : indice ${nombre(m.l.indice)}, rang ${m.l.rang}, basé sur ${pluriel(m.l.nb_sessions, 'session')}${
+                nbAnomalies ? `, ${pluriel(nbAnomalies, 'anomalie')}` : ''
+              }`;
+              return (
+                <g
+                  key={m.spot}
+                  className={`spot${survol === m.spot ? ' survole' : ''}${choisi ? ' choisi' : ''}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={libelle}
+                  onMouseEnter={() => setSurvol(m.spot)}
+                  onMouseLeave={() => setSurvol(null)}
+                  onFocus={() => setSurvol(m.spot)}
+                  onBlur={() => setSurvol(null)}
+                  onClick={() => cliquerSpot(detective, m.spot)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      cliquerSpot(detective, m.spot);
+                    }
+                  }}
+                >
+                  {verifie && nbAnomalies > 0 && (
+                    <circle
+                      className={`spot-anneau${spotsRejoues.has(m.spot) ? ' spot-anneau-rejoue' : ''}`}
+                      cx={m.x}
+                      cy={m.y}
+                      r={m.r + 3.5}
+                    />
+                  )}
                   <circle
-                    className={`spot-anneau${spotsRejoues.has(m.spot) ? ' spot-anneau-rejoue' : ''}`}
+                    className="spot-cercle"
                     cx={m.x}
                     cy={m.y}
-                    r={m.r + 3.5}
+                    r={m.r}
+                    style={{ fill: couleur(m.l.indice), fillOpacity: opacite(m.l.nb_sessions), stroke: couleur(m.l.indice) }}
                   />
-                )}
-                <circle
-                  className="spot-cercle"
-                  cx={m.x}
-                  cy={m.y}
-                  r={m.r}
-                  style={{ fill: couleur(m.l.indice), fillOpacity: opacite(m.l.nb_sessions), stroke: couleur(m.l.indice) }}
-                />
-              </g>
-            );
-          })}
-        </svg>
+                  {/* Le même numéro que dans la liste */}
+                  <text className="spot-rang" x={m.x} y={m.y} dy="0.35em" aria-hidden="true">
+                    {m.l.rang}
+                  </text>
+                  <text
+                    className="spot-etiquette"
+                    x={m.aGauche ? m.x - m.r - 7 : m.x + m.r + 7}
+                    y={m.y}
+                    dy="0.35em"
+                    textAnchor={m.aGauche ? 'end' : 'start'}
+                    aria-hidden="true"
+                  >
+                    {m.texte}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+  
+          {actif && (
+            <div
+              className={`carte-bulle${bulle.dessous ? ' dessous' : ''}${bulle.bord ? ` bord-${bulle.bord}` : ''}`}
+              role="status"
+              style={{ left: `${bulle.x}%`, top: `${bulle.y}%` }}
+            >
+              <strong>{actif.spot}</strong>
+              {actif.l ? (
+                <>
+                  <span className="carte-bulle-valeur">
+                    {actif.l.actuel && actif.l.actuel.indice !== actif.l.indice && (
+                      <s className="mer-ancienne">{nombre(actif.l.actuel.indice)}</s>
+                    )}{' '}
+                    {nombre(actif.l.indice)} <small>/ 3 · rang {actif.l.rang}</small>
+                  </span>
+                  <span>basé sur {pluriel(actif.l.nb_sessions, 'session')}</span>
+                  {verifie && (anomaliesParSpot.get(actif.spot) ?? 0) > 0 && (
+                    <span className="carte-bulle-alerte">{pluriel(anomaliesParSpot.get(actif.spot), 'anomalie')}</span>
+                  )}
+                </>
+              ) : (
+                <span>Aucune session dans Neptune : pas d’indice.</span>
+              )}
+            </div>
+          )}
+        </div>
 
-        {actif && (
-          <div
-            className="carte-bulle"
-            role="status"
-            style={{ left: `${((actif.x ?? actif.vx) / L) * 100}%`, top: `${((actif.y ?? actif.vy) / H) * 100}%` }}
-          >
-            <strong>{actif.spot}</strong>
-            {actif.l ? (
-              <>
-                <span className="carte-bulle-valeur">
-                  {actif.l.actuel && actif.l.actuel.indice !== actif.l.indice && (
-                    <s className="mer-ancienne">{nombre(actif.l.actuel.indice)}</s>
-                  )}{' '}
-                  {nombre(actif.l.indice)} <small>/ 3 · rang {actif.l.rang}</small>
-                </span>
-                <span>basé sur {pluriel(actif.l.nb_sessions, 'session')}</span>
-                {verifie && (anomaliesParSpot.get(actif.spot) ?? 0) > 0 && (
-                  <span className="carte-bulle-alerte">{pluriel(anomaliesParSpot.get(actif.spot), 'anomalie')}</span>
-                )}
-              </>
-            ) : (
-              <span>Aucune session dans Neptune : pas d’indice.</span>
+        <div className="carte-cote">
+          <ul className="carte-legende">
+            <li>
+              <span className="pastille pastille-indice" aria-hidden="true" /> Cercle = indice du spot (taille et couleur), pas une
+              zone de pollution
+            </li>
+            <li>
+              <span className="pastille pastille-pale" aria-hidden="true" /> Plus pâle = basé sur peu de sessions
+            </li>
+            <li>
+              <span className="pastille pastille-vide" aria-hidden="true" /> Gris = aucune session, pas d’indice
+            </li>
+            {verifie && (
+              <li>
+                <span className="pastille pastille-anomalie" aria-hidden="true" /> Anneau orange = anomalie détectée (pointillé :
+                cas rejoué)
+              </li>
             )}
-          </div>
-        )}
+          </ul>
+          <p className="astuce">
+            Le numéro dans un cercle est le rang du spot dans la liste. Survolez un cercle pour le détail, cliquez pour
+            vérifier ce spot. Fond de carte simplifié.
+          </p>
+        </div>
       </div>
-
-      <ul className="carte-legende">
-        <li>
-          <span className="pastille pastille-indice" aria-hidden="true" /> Cercle = indice du spot (taille et couleur), pas une
-          zone de pollution
-        </li>
-        <li>
-          <span className="pastille pastille-pale" aria-hidden="true" /> Plus pâle = basé sur peu de sessions
-        </li>
-        <li>
-          <span className="pastille pastille-vide" aria-hidden="true" /> Gris = aucune session, pas d’indice
-        </li>
-        {verifie && (
-          <li>
-            <span className="pastille pastille-anomalie" aria-hidden="true" /> Anneau orange = anomalie détectée (pointillé :
-            cas rejoué)
-          </li>
-        )}
-      </ul>
-      <p className="astuce">Fond de carte simplifié. Cliquez sur un cercle pour vérifier ce spot.</p>
     </section>
   );
 }

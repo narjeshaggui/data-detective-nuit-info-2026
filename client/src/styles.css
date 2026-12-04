@@ -869,7 +869,16 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
 
 /* ---------- Carte des spots ---------- */
 /* Sa largeur est fixée dans Carte.jsx pour que la carte (haute et étroite) tienne à l'écran */
-.carte-cadre { position: relative; margin: 0.9rem auto 0; }
+.carte-spots { container-type: inline-size; }
+.carte-corps { margin-top: 0.9rem; }
+.carte-cadre { position: relative; margin: 0 auto; }
+/* Carte large : la légende à côté de la carte plutôt qu'un grand vide de part et d'autre */
+@container (min-width: 540px) {
+  .carte-corps { display: flex; gap: 1.5rem; align-items: flex-start; }
+  .carte-cadre { margin: 0; flex: none; }
+  .carte-cote { flex: 1; min-width: 0; }
+  .carte-cote .carte-legende { margin-top: 0; }
+}
 .carte-cadre svg { display: block; width: 100%; height: auto; border-radius: var(--rayon-petit); }
 .carte-mer { fill: #e4eff5; }
 .carte-terre { fill: #f1eee6; stroke: #c9c1ad; stroke-width: 0.8; stroke-linejoin: round; }
@@ -885,6 +894,9 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
 .spot.survole .spot-cercle, .spot:focus-visible .spot-cercle { fill-opacity: 0.95 !important; stroke: var(--texte) !important; stroke-width: 2; }
 .spot:focus-visible .spot-cercle { stroke: #f5b400 !important; stroke-width: 3; }
 .spot.choisi .spot-cercle { stroke: var(--principal) !important; stroke-width: 2.5; }
+.spot-rang { font-size: 10px; font-weight: 700; text-anchor: middle; fill: #fff; stroke: rgb(0 0 0 / 0.45); stroke-width: 1.6; paint-order: stroke; pointer-events: none; transition: x 0.6s ease, y 0.6s ease; }
+.spot-etiquette { font-size: 9.5px; font-weight: 600; fill: var(--texte); stroke: var(--surface); stroke-width: 2.6; stroke-linejoin: round; paint-order: stroke; pointer-events: none; transition: x 0.6s ease, y 0.6s ease; }
+.spot.survole .spot-etiquette, .spot.choisi .spot-etiquette { fill: var(--principal-fonce); }
 .spot-anneau { fill: none; stroke: var(--alerte-vif); stroke-width: 2.2; transition: r 0.6s ease, cx 0.6s ease, cy 0.6s ease; }
 .spot-anneau-rejoue { stroke-dasharray: 3 2.5; }
 .spot-vide { fill: #9aa5b0; stroke: #fff; stroke-width: 0.6; }
@@ -907,6 +919,11 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
   pointer-events: none;
   z-index: 2;
 }
+.carte-bulle.dessous { transform: translate(-50%, 18px); }
+.carte-bulle.bord-gauche { transform: translate(-12px, calc(-100% - 16px)); }
+.carte-bulle.bord-droite { transform: translate(calc(-100% + 12px), calc(-100% - 16px)); }
+.carte-bulle.dessous.bord-gauche { transform: translate(-12px, 18px); }
+.carte-bulle.dessous.bord-droite { transform: translate(calc(-100% + 12px), 18px); }
 .carte-bulle strong { color: var(--texte); }
 .carte-bulle-valeur { font-size: 1.15rem; font-weight: 700; color: var(--texte); }
 .carte-bulle-valeur small { font-size: 0.8rem; font-weight: 500; color: var(--texte-3); }
