@@ -24,6 +24,14 @@ app.get('/api/classement', async (req, res) => {
   res.json({ classement: await calculerClassement(pool) });
 });
 
+// --- Les spots de Neptune et leurs coordonnées (pour la carte du résultat) ---
+app.get('/api/spots', async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT name || ' (' || city || ')' AS spot, lat, lng FROM spots ORDER BY country_code, name`,
+  );
+  res.json({ spots: rows });
+});
+
 // --- Module Data Detective : une seule ligne pour le brancher ---
 app.use('/api/detective', creerDetective({ pool, config: configDetective }));
 

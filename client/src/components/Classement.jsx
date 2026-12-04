@@ -3,45 +3,19 @@ import BadgeCorrige from '../detective/BadgeCorrige.jsx';
 import BoutonApercu from '../detective/BoutonApercu.jsx';
 import { useFlip } from '../detective/useFlip.js';
 import { nombre, pluriel } from '../detective/format.js';
-
-// Score maximal d'une session (niveau « forte ») : la barre est pleine à 3
-const INDICE_MAX = 3;
-
-const compterParGroupe = (liste) => {
-  const m = new Map();
-  for (const a of liste) m.set(a.groupe, (m.get(a.groupe) ?? 0) + 1);
-  return m;
-};
+import { INDICE_MAX, cliquerSpot, resultatAffiche } from './affichage.js';
 
 // Le RÉSULTAT affiché par l'application : l'indice de pollution des spots de Neptune.
 // Les éléments du module Data Detective y sont branchés : le bouton de confiance,
 // le badge « corrigé », l'aperçu corrigé et les pastilles (seulement après vérification).
-export default function Classement({ classement, detective }) {
-  const verifie = detective.ouvert && !detective.cache;
-  const anomaliesParSpot = verifie ? compterParGroupe(detective.controle.anomalies) : new Map();
-  const attenteParSpot = verifie ? compterParGroupe(detective.controle.en_attente) : new Map();
+// La carte montre les mêmes valeurs (affichage.js) ; le survol d'un spot est partagé avec elle.
+export default function Classement({ classement, detective, survol, setSurvol }) {
+  // Cas rejoués (démo) : classement calculé AVEC eux par la même requête, rien n'est enregistré.
+  // Aperçu corrigé : classement calculé sans les sessions en anomalie certaine.
+  const { verifie, lignes, anomaliesParSpot, attenteParSpot, nbCorrections } = resultatAffiche(classement, detective);
   const corrections = new Map(detective.corrections.map((c) => [c.groupe, c]));
-
-  const depuisControle = (l) => ({ spot: l.groupe, indice: l.valeur, nb_sessions: l.nb, rang: l.rang });
-  // Cas rejoués (démo) : le classement montré est calculé AVEC eux, par la même requête.
-  // Ils ne sont pas enregistrés : le classement réel de la base ne change pas.
-  const base = detective.rejoue ? detective.controle.avant.map(depuisControle) : classement;
   const nbRejoues = detective.scenario.length;
-
-  // Aperçu corrigé : le classement calculé par la même requête, sessions en anomalie certaine écartées
-  const actuelParSpot = new Map(base.map((l) => [l.spot, l]));
-  const nbCorrections = verifie ? detective.controle.anomalies.filter((a) => a.gravite !== 'suspecte').length : 0;
-  const lignes = detective.apercu
-    ? detective.controle.apres.map((l) => ({ ...depuisControle(l), actuel: actuelParSpot.get(l.groupe) }))
-    : base;
   const refLigne = useFlip(lignes.map((l) => l.spot).join('|'));
-
-  function cliquerSpot(spot) {
-    if (detective.etat === 'en_cours') return;
-    if (!detective.ouvert) return detective.verifier(spot); // vérifier CE résultat
-    if (detective.cache) return;
-    detective.setGroupe(detective.groupe === spot ? null : spot); // concentrer l'enquête
-  }
 
   return (
     <section className="carte classement" aria-labelledby="titre-classement" aria-busy={detective.etat === 'en_cours'}>
@@ -88,8 +62,14 @@ export default function Classement({ classement, detective }) {
           return (
             <li key={l.spot} ref={refLigne(l.spot)}>
               <button
-                className={`ligne-mer${active ? ' active' : ''}${statut ? '' : ' sans-statut'}${change ? ' ligne-changee' : ''}`}
-                onClick={() => cliquerSpot(l.spot)}
+                className={`ligne-mer${active ? ' active' : ''}${statut ? '' : ' sans-statut'}${change ? ' ligne-changee' : ''}${
+                  survol === l.spot ? ' survolee' : ''
+                }`}
+                onClick={() => cliquerSpot(detective, l.spot)}
+                onMouseEnter={() => setSurvol(l.spot)}
+                onMouseLeave={() => setSurvol(null)}
+                onFocus={() => setSurvol(l.spot)}
+                onBlur={() => setSurvol(null)}
                 aria-pressed={verifie ? active : undefined}
                 aria-label={detective.ouvert ? undefined : `Vérifier l’indice de ${l.spot}`}
                 disabled={detective.etat === 'en_cours'}

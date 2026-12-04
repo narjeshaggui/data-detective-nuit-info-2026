@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Entete from './components/Entete.jsx';
 import Classement from './components/Classement.jsx';
+import Carte from './components/Carte.jsx';
 import { useDetective } from './detective/useDetective.js';
 import PanneauDetective from './detective/PanneauDetective.jsx';
 import OutilsDemo from './detective/OutilsDemo.jsx';
@@ -15,6 +16,9 @@ import ToastDetective from './detective/ToastDetective.jsx';
 export default function App() {
   const [classement, setClassement] = useState(null);
   const [erreur, setErreur] = useState('');
+  const [spots, setSpots] = useState([]);
+  // Spot survolé, partagé par la liste et la carte
+  const [survol, setSurvol] = useState(null);
 
   // Le résultat de l'application (aucun contrôle ici)
   const chargerClassement = useCallback(async () => {
@@ -33,6 +37,14 @@ export default function App() {
     chargerClassement();
   }, [chargerClassement]);
 
+  // Coordonnées des spots pour la carte (si elles manquent, la page marche sans carte)
+  useEffect(() => {
+    fetch('/api/spots')
+      .then((rep) => (rep.ok ? rep.json() : { spots: [] }))
+      .then((data) => setSpots(data.spots))
+      .catch(() => setSpots([]));
+  }, []);
+
   // Module Data Detective : quand une décision ou une démo modifie les données, l'app se recharge
   const detective = useDetective({ onDonneesModifiees: chargerClassement });
   const messageErreur = erreur || detective.erreur;
@@ -50,8 +62,14 @@ export default function App() {
         )}
 
         {classement ? (
-          <div className={detective.ouvert ? 'grille' : 'grille grille-seule'}>
-            <Classement classement={classement} detective={detective} />
+          // Panneau fermé : la carte à côté de la liste. Panneau ouvert : la carte sous la liste.
+          <div className={detective.ouvert ? 'grille' : 'grille grille-resultat'}>
+            <div className={detective.ouvert ? 'colonne-resultat' : 'colonne-resultat cote-a-cote'}>
+              <Classement classement={classement} detective={detective} survol={survol} setSurvol={setSurvol} />
+              {spots.length > 0 && (
+                <Carte classement={classement} spots={spots} detective={detective} survol={survol} setSurvol={setSurvol} />
+              )}
+            </div>
             {detective.ouvert && <PanneauDetective detective={detective} />}
           </div>
         ) : (

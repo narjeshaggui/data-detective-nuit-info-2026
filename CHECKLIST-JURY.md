@@ -86,6 +86,7 @@ JavaScript avec `pg` : il faut le **porter**, la logique et le SQL restent les m
 | `.env` jamais commité, `.env.example` sans valeur | ✅ |
 | `npm test` passe (5 tests) ; démo rejouée sans erreur console | ✅ |
 | Cas rejoués jamais enregistrés dans la base ; seules les décisions (choix + motif) le sont | ✅ |
+| Carte des spots : mêmes valeurs que la liste, cercle = indice (pas une zone), sans dépendance ajoutée | ✅ |
 | Interface en français | ✅ |
 | Base de données du projet national | ✅ |
 | Code dans le dépôt Neptune + bouton dans `rt-fe` | ❌ (§4) |

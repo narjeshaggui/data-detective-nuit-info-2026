@@ -64,7 +64,8 @@ server/
 test/detective.test.js     5 tests (npm test) sur le schéma Neptune, dans un schéma PostgreSQL dédié
 
 client/src/
-├── App.jsx, components/   la page (en-tête, classement des spots)
+├── App.jsx, components/   la page (en-tête, classement des spots, carte des spots)
+│                          affichage.js : les valeurs montrées, partagées par la liste et la carte
 └── detective/             le module : bouton, panneau, onglets, badge, limites, outils de démo
 ```
 
@@ -120,6 +121,13 @@ version courte (`#3f2a9c1e`).
 8. **(20 s)** Dans un terminal : `psql -U postgres -d pollution -f db/demo-falsifier.sql`, puis **Vérifier l'historique** → « chaîne rompue à la décision n°1 ».
 
 **Bonus « Trouvez l'erreur »** (30 s) : **Mode démo → Mystère : trouvez l'erreur → Rejouer une anomalie**. Une anomalie est cachée au hasard, aucun indice n'est affiché. Le jury choisit son suspect dans les sessions sources, puis **Révéler**.
+
+**La carte des spots** (à côté de la liste, ou dessous quand le panneau est ouvert) montre les **mêmes valeurs**
+que le classement, à la position de chaque spot : un cercle = l'indice du spot (taille et couleur), **pas une
+zone de pollution** ; plus pâle = basé sur peu de sessions ; gris = aucune session. Survoler une ligne allume
+son cercle et inversement ; cliquer un cercle vérifie ce spot. Après vérification, un anneau orange marque les
+anomalies (pointillé : cas rejoué) ; l'aperçu corrigé anime les cercles ; en mode mystère, aucun indice.
+Dessinée en SVG, sans bibliothèque ni connexion (fonctionne hors ligne).
 
 Si le jury demande « essayez un autre cas » : **Une donnée manquante** ou **Une valeur impossible**, puis **Rejouer une anomalie**.
 Ou mieux, laisser le jury saisir lui-même : **Mode démo → Essayez vous-même** (spot, début, durée, niveau, types).

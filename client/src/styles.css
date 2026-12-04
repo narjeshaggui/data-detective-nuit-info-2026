@@ -101,15 +101,16 @@ button { font: inherit; color: inherit; }
 .grille { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
 @media (min-width: 1080px) {
   .grille { grid-template-columns: minmax(360px, 5fr) minmax(0, 7fr); }
-  .classement { position: sticky; top: 1.5rem; }
 }
 .chargement { color: var(--texte-3); padding: 3rem 0; text-align: center; }
 
-/* Avant la vérification : le classement seul, centré */
-.grille-seule { max-width: 680px; margin: 0 auto; }
+/* Le résultat : la liste puis la carte (panneau ouvert : l'une sous l'autre, à gauche) */
+.colonne-resultat { display: grid; gap: 1.5rem; align-content: start; min-width: 0; }
+/* Panneau fermé : la liste et la carte côte à côte */
 @media (min-width: 1080px) {
-  .grille.grille-seule { grid-template-columns: minmax(0, 1fr); }
-  .grille-seule .classement { position: static; }
+  .grille.grille-resultat { grid-template-columns: minmax(0, 1fr); }
+  .cote-a-cote { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; }
+  .cote-a-cote .carte-spots { position: sticky; top: 1.5rem; }
 }
 
 /* ---------- Cartes ---------- */
@@ -289,6 +290,8 @@ button { font: inherit; color: inherit; }
 }
 .ligne-mer:hover { border-color: var(--bord-fort); }
 .ligne-mer.active { border-color: var(--principal); background: var(--principal-pale); }
+/* Spot survolé sur la carte → sa ligne s'allume (et inversement) */
+.ligne-mer.survolee { border-color: var(--principal); box-shadow: inset 3px 0 0 var(--principal); }
 .rang {
   width: 2rem; height: 2rem;
   border-radius: 50%;
@@ -863,3 +866,64 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
 .verification-historique .legende { flex: 1 1 260px; }
 .evenement-meta { font-size: 0.82rem; color: var(--texte-3); margin-top: 0.15rem; }
 .evenement-meta strong { color: var(--texte-2); }
+
+/* ---------- Carte des spots ---------- */
+/* Sa largeur est fixée dans Carte.jsx pour que la carte (haute et étroite) tienne à l'écran */
+.carte-cadre { position: relative; margin: 0.9rem auto 0; }
+.carte-cadre svg { display: block; width: 100%; height: auto; border-radius: var(--rayon-petit); }
+.carte-mer { fill: #e4eff5; }
+.carte-terre { fill: #f1eee6; stroke: #c9c1ad; stroke-width: 0.8; stroke-linejoin: round; }
+.carte-etiquette { font-size: 11px; font-weight: 600; letter-spacing: 0.12em; fill: #a49c88; pointer-events: none; }
+.carte-etiquette-mer { font-style: italic; font-weight: 500; letter-spacing: 0.04em; fill: #7d9bb0; }
+.carte-etiquette-encart { font-size: 9px; letter-spacing: 0.02em; fill: var(--texte-3); }
+.carte-repere { fill: none; stroke: var(--texte-3); stroke-width: 0.8; }
+.carte-repere-trait { stroke: var(--texte-3); stroke-width: 0.6; stroke-dasharray: 3 3; }
+.carte-encart { fill: none; stroke: var(--texte-3); stroke-width: 1; }
+
+.spot { cursor: pointer; outline: none; }
+.spot-cercle { stroke-width: 1.2; transition: r 0.6s ease, cx 0.6s ease, cy 0.6s ease, fill 0.6s ease, fill-opacity 0.2s; }
+.spot.survole .spot-cercle, .spot:focus-visible .spot-cercle { fill-opacity: 0.95 !important; stroke: var(--texte) !important; stroke-width: 2; }
+.spot:focus-visible .spot-cercle { stroke: #f5b400 !important; stroke-width: 3; }
+.spot.choisi .spot-cercle { stroke: var(--principal) !important; stroke-width: 2.5; }
+.spot-anneau { fill: none; stroke: var(--alerte-vif); stroke-width: 2.2; transition: r 0.6s ease, cx 0.6s ease, cy 0.6s ease; }
+.spot-anneau-rejoue { stroke-dasharray: 3 2.5; }
+.spot-vide { fill: #9aa5b0; stroke: #fff; stroke-width: 0.6; }
+.spot-vide.survole { fill: var(--texte-2); }
+.spot-lien line { stroke: var(--texte-3); stroke-width: 0.7; }
+.spot-lien circle { fill: var(--texte-3); }
+
+.carte-bulle {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 16px));
+  display: grid; gap: 0.1rem;
+  min-width: 10rem; max-width: 15rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--bord-fort);
+  border-radius: var(--rayon-petit);
+  background: var(--surface);
+  box-shadow: var(--ombre);
+  font-size: 0.82rem;
+  color: var(--texte-2);
+  pointer-events: none;
+  z-index: 2;
+}
+.carte-bulle strong { color: var(--texte); }
+.carte-bulle-valeur { font-size: 1.15rem; font-weight: 700; color: var(--texte); }
+.carte-bulle-valeur small { font-size: 0.8rem; font-weight: 500; color: var(--texte-3); }
+.carte-bulle-alerte { color: var(--alerte); font-weight: 600; }
+
+.carte-legende { list-style: none; margin: 0.8rem 0 0; padding: 0; display: grid; gap: 0.3rem; font-size: 0.82rem; color: var(--texte-2); }
+.carte-legende li { display: flex; align-items: center; gap: 0.5rem; }
+.pastille { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+.pastille-indice { background: linear-gradient(90deg, hsl(42 85% 48%), hsl(0 85% 48%)); opacity: 0.7; }
+.pastille-pale { background: hsl(21 85% 48%); opacity: 0.3; }
+.pastille-vide { width: 7px; height: 7px; margin: 0 3.5px; background: #9aa5b0; }
+.pastille-anomalie { border: 2.2px solid var(--alerte-vif); }
+
+@media (prefers-color-scheme: dark) {
+  .carte-mer { fill: #13283a; }
+  .carte-terre { fill: #22303d; stroke: #3a4b5c; }
+  .carte-etiquette { fill: #6f8091; }
+  .carte-etiquette-mer { fill: #5f86a3; }
+  .spot-vide { fill: #5d6b78; stroke: var(--surface); }
+}
