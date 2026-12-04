@@ -93,7 +93,8 @@ Le détail critère par critère, avec l'état de chaque point, est dans [CHECKL
 | [PostgreSQL](https://www.postgresql.org/download/) | 13 ou plus (testé avec 17) | La base. `DROP DATABASE … WITH (FORCE)` est nécessaire. |
 | Un navigateur récent | Chrome, Edge, Firefox | L'interface. |
 
-Une connexion internet n'est utile que pour le fond de la carte (voir [5.6](#56-la-carte)).
+Une connexion internet n'est utile que pour le fond détaillé de la carte ; sans elle, un fond simplifié prend
+le relais (voir [5.6](#56-la-carte)).
 
 ### Étape 1 : créer la base
 
@@ -165,7 +166,7 @@ La page doit afficher ce classement (c'est aussi ce que `db/setup.sql` affiche �
 | L'API s'arrête avec « JOURNAL_SECRET manquant » | `.env` incomplet | Remplir `JOURNAL_SECRET` (étape 2) |
 | La page affiche « Problème : … Vérifiez que le serveur Express (port 3001) et PostgreSQL sont démarrés » | L'API ou la base ne répond pas | Relancer `npm run dev` dans `server`, vérifier `PGPASSWORD` |
 | Pas de pastille « Mode démo » dans l'en-tête | `DEMO_MODE` n'est pas `true` | Mettre `DEMO_MODE=true` dans `.env` et relancer l'API |
-| La carte affiche « Fond de carte indisponible » | Pas de connexion internet | Normal hors ligne : les cercles et les valeurs restent justes |
+| La carte affiche « Pas de connexion : fond de carte simplifié » | Pas de connexion internet | Normal hors ligne : un fond de secours (côtes simplifiées) remplace les tuiles, les cercles et les valeurs restent justes |
 | Les données de la démo sont « sales » | Une démo précédente | Bouton **Réinitialiser**, ou relancer `db/setup.sql` |
 
 ---
@@ -478,8 +479,8 @@ Nous sommes honnêtes sur la limite : la falsification est **détectée, pas emp
   pas le défilement de la page). Raccourcis **Tous les spots** et **Côte basque**.
 - Les cercles trop proches sont écartés et reliés à leur vraie position par un trait ; les étiquettes ne se
   chevauchent jamais (sans place, la bulle de survol les remplace).
-- **Sans connexion**, seul le fond disparaît, avec un message. Les cercles, les valeurs et toutes les
-  fonctions restent justes.
+- **Sans connexion**, un fond de secours intégré (côtes simplifiées) remplace les tuiles, avec un message. Les
+  cercles, les valeurs et toutes les fonctions restent justes : la démo ne dépend pas du réseau de la salle.
 
 ---
 

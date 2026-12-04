@@ -6,7 +6,7 @@
 //  - plus pâle = basé sur peu de sessions ; gris = aucune session (pas d'indice) ;
 //  - mêmes valeurs que la liste (affichage.js), survol lié dans les deux sens ;
 //  - après vérification : anneau orange = anomalie, pointillé = cas rejoué.
-//  Sans connexion, le fond ne s'affiche pas mais les cercles restent justes.
+//  Sans connexion, un fond de secours (côtes simplifiées) remplace les tuiles ; les cercles restent justes.
 // =====================================================================
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
@@ -19,6 +19,13 @@ const FOND = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">les contributeurs d’OpenStreetMap</a>';
 // Marges du cadrage : de la place pour les cercles et les étiquettes près des bords
 const MARGES = { paddingTopLeft: [40, 44], paddingBottomRight: [40, 36] };
+// Fond de secours SANS connexion : côtes simplifiées (latitude, longitude), affichées seulement si les tuiles
+// OpenStreetMap ne se chargent pas. La carte n'est jamais vide pendant une démo hors ligne.
+const TERRES_SECOURS = [
+  [[53.6,8],[51.4,4],[51.1,2.5],[50.2,1.6],[49.5,0.4],[49.47,0.1],[49.3,-0.2],[49.38,-0.9],[49.36,-1.1],[49.68,-1.26],[49.65,-1.62],[49.72,-1.94],[49.4,-1.85],[49,-1.6],[48.75,-1.57],[48.65,-1.4],[48.65,-1.9],[48.62,-2.3],[48.52,-2.7],[48.8,-3],[48.83,-3.5],[48.7,-4],[48.6,-4.6],[48.4,-4.77],[48.3,-4.6],[48.2,-4.55],[48.1,-4.3],[48.04,-4.73],[47.8,-4.37],[47.85,-4],[47.7,-3.4],[47.5,-3.1],[47.52,-2.8],[47.3,-2.5],[47.25,-2.2],[47.1,-2.15],[46.9,-2],[46.5,-1.8],[46.25,-1.4],[46.15,-1.15],[45.95,-1.1],[45.7,-1.2],[45.57,-1.07],[45.4,-1.15],[45,-1.2],[44.65,-1.25],[44.4,-1.25],[44.1,-1.3],[43.8,-1.38],[43.6,-1.45],[43.48,-1.55],[43.39,-1.66],[43.38,-1.79],[43.32,-2],[43.3,-2.2],[43.42,-2.7],[43.38,-3],[43.43,-3.4],[43.47,-3.8],[43.4,-4.4],[43.47,-5],[43.55,-5.66],[43.66,-5.85],[43.57,-6.3],[43.55,-7.04],[43.79,-7.68],[43.7,-8],[43.48,-8.25],[43.37,-8.4],[43.25,-8.9],[43.1,-9.2],[42.88,-9.27],[42.6,-9.05],[42.4,-8.9],[42.2,-8.8],[41.9,-8.88],[41.7,-8.84],[41.4,-8.75],[41.15,-8.68],[40.64,-8.75],[40.15,-8.87],[39.75,-9],[39.6,-9.07],[39.36,-9.38],[39.1,-9.35],[38.96,-9.42],[38.78,-9.5],[38.7,-9.42],[38.68,-9.3],[38.65,-9.1],[38.42,-9.21],[38.48,-8.9],[38.1,-8.87],[37.9,-8.8],[37.5,-8.87],[37.2,-8.9],[37.02,-8.99],[37.1,-8.6],[37,-8],[37.18,-7.4],[37.15,-6.9],[36.8,-6.4],[36.6,-6.3],[36.6,-2],[37,-1.6],[37.6,-0.9],[38.2,-0.7],[38.75,0.2],[39.4,-0.3],[40.3,0.4],[41,0.9],[41.9,3.2],[43.3,3],[43.4,4.8],[43.1,6],[43.8,7.5],[44.3,8]], // France, Espagne, Portugal
+  [[53.6,-3],[53.25,-4.1],[52.4,-4.08],[52.2,-4.4],[52.1,-4.7],[51.9,-5.3],[51.75,-5.1],[51.6,-5],[51.7,-4.5],[51.57,-4.3],[51.57,-4],[51.45,-3.6],[51.45,-3.17],[51.55,-2.7],[51.22,-3],[51.2,-3.48],[51.2,-4],[51.13,-4.24],[51.08,-4.2],[51.02,-4.53],[50.9,-4.6],[50.55,-4.94],[50.42,-5.08],[50.21,-5.48],[50.07,-5.71],[49.96,-5.2],[50.15,-5],[50.33,-4.6],[50.36,-4.14],[50.22,-3.64],[50.45,-3.5],[50.62,-3.4],[50.72,-2.9],[50.6,-2.45],[50.7,-1.9],[50.78,-1.3],[50.75,-0.8],[50.78,0],[50.83,0.4],[51,1],[51.4,1.4],[52.5,1.75],[53.6,0.3]], // Sud de la Grande-Bretagne
+  [[52.4,-9.9],[52.1,-10.2],[51.95,-10.4],[51.75,-10],[51.45,-9.8],[51.5,-9.4],[51.65,-8.5],[51.85,-8],[52.1,-7],[52.18,-6.36],[52.4,-6.2],[53.6,-6],[53.6,-10.2]], // Sud de l'Irlande
+];
 const COTE_BASQUE = L.latLngBounds([43.27, -2.25], [43.74, -1.35]);
 
 // ---------- Encodage d'un spot ----------
@@ -92,9 +99,18 @@ export default function Carte({ classement, spots, detective, survol, setSurvol 
   // 1. La carte, créée une seule fois
   useEffect(() => {
     const map = L.map(cadre.current, { zoomSnap: 0.25, scrollWheelZoom: false, zoomControl: true });
+    const secours = L.layerGroup(
+      TERRES_SECOURS.map((t) => L.polygon(t, { className: 'carte-terre-secours', interactive: false })),
+    );
     L.tileLayer(FOND, { attribution: ATTRIBUTION, maxZoom: 19 })
-      .on('tileerror', () => setHorsLigne(true))
-      .on('tileload', () => setHorsLigne(false))
+      .on('tileerror', () => {
+        setHorsLigne(true);
+        if (!map.hasLayer(secours)) secours.addTo(map);
+      })
+      .on('tileload', () => {
+        setHorsLigne(false);
+        secours.remove();
+      })
       .addTo(map);
     map.attributionControl.setPrefix(false);
     // La molette ne zoome qu'une fois la carte sélectionnée (sinon elle bloquerait le défilement de la page)
@@ -266,7 +282,7 @@ export default function Carte({ classement, spots, detective, survol, setSurvol 
           <div ref={cadre} className="carte-leaflet" aria-label="Carte des spots de Neptune et de leur indice de pollution" />
           {horsLigne && (
             <p className="carte-hors-ligne" role="status">
-              Fond de carte indisponible (pas de connexion). Les cercles et leurs valeurs restent justes.
+              Pas de connexion : fond de carte simplifié. Les cercles et leurs valeurs restent justes.
             </p>
           )}
         </div>

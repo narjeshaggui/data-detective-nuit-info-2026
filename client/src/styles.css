@@ -906,6 +906,8 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
 .carte-leaflet .leaflet-bar a:hover { background: var(--surface-2); }
 .carte-leaflet .leaflet-control-attribution { font-size: 10px; background: rgb(255 255 255 / 0.75); border-top-left-radius: 6px; }
 .carte-leaflet:focus-visible { box-shadow: var(--focus); }
+/* Fond de secours hors connexion : côtes simplifiées */
+.carte-terre-secours { fill: #f1eee6; fill-opacity: 1; stroke: #c9c1ad; stroke-width: 1; }
 /* Fond OpenStreetMap adouci : couleurs atténuées pour que les cercles ressortent */
 .carte-leaflet .leaflet-tile-pane { filter: saturate(0.35) brightness(1.06) contrast(0.92); }
 
@@ -995,4 +997,5 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
   .carte-leaflet .leaflet-control-attribution a { color: var(--principal); }
   .spot-cercle { border-color: #e6edf3; }
   .spot-vide .spot-cercle { background: #6b7a8a; }
+  .carte-terre-secours { fill: #22303d; stroke: #3a4b5c; }
 }

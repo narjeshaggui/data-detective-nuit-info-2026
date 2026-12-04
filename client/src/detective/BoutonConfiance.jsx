@@ -51,7 +51,7 @@ export default function BoutonConfiance({ detective }) {
         </p>
         <p>
           {nb
-            ? 'Ce résultat n’est peut-être pas fiable.'
+            ? 'Le chiffre affiché peut changer : voyez l’effet de chaque correction avant de décider.'
             : 'Cela ne prouve pas que les données sont justes : voir « Limites du contrôle » dans l’onglet Anomalies.'}
           {attente > 0 && ` ${pluriel(attente, element(controle))} laissée${attente > 1 ? 's' : ''} à vérifier.`}
         </p>
