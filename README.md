@@ -21,6 +21,9 @@ humain décider. Chaque décision est signée et reste consultable.
 
 > **Le système détecte et explique. L'humain décide. Tout est enregistré.**
 
+Le contrôle est **intégré dans Neptune** (backend et interface), sur chaque indice affiché : fiche d'un spot,
+aperçu sur la carte et nouvelle page « Indice pollution ». Voir [section 6](#6-intégration-au-projet-national-neptune).
+
 ---
 
 ## Sommaire
@@ -77,7 +80,7 @@ l'endroit où le jury peut la voir.
 | Accepter la correction ou laisser la donnée à vérifier | Deux boutons sur chaque anomalie | [4.7](#47-décider) |
 | Le choix et le motif restent consultables | Onglet **Historique**, signé et vérifiable | [4.8](#48-retrouver-le-choix-et-le-motif--lhistorique) |
 | Un seul résultat et un seul contrôle suffisent | Un résultat (l'indice des spots), un bouton | [4.2](#42-vérifier-ce-résultat) |
-| Intégration au projet national | Base de données de Neptune, schéma identique | [6](#6-intégration-au-projet-national-neptune) |
+| Intégration au projet national | **Dans Neptune lui-même** : fiche spot, carte, page « Indice pollution », API et base (branches `feature/020-data-detective`) | [6](#6-intégration-au-projet-national-neptune) |
 
 Le détail critère par critère, avec l'état de chaque point, est dans [CHECKLIST-JURY.md](CHECKLIST-JURY.md).
 
@@ -486,8 +489,87 @@ Nous sommes honnêtes sur la limite : la falsification est **détectée, pas emp
 
 ## 6. Intégration au projet national Neptune
 
-Le module ne tourne pas sur des données inventées pour l'occasion : il tourne sur **la base de Neptune**
-(dépôt `neptune-be`, branche `dev`).
+Le contrôle est **intégré dans Neptune lui-même** : dans son backend (`neptune-be`) et dans son interface
+(`neptune-fe`), en respectant leur architecture, leurs tests et leurs règles de code. Le travail est sur une
+branche locale `feature/020-data-detective` dans chacun des deux dépôts (rien n'a été poussé sur GitHub :
+c'est à l'équipe de l'ouvrir en *pull request*).
+
+### 6.1 Ce que voit un utilisateur de Neptune
+
+| Où dans Neptune | Ce qui apparaît |
+|---|---|
+| **Fiche d'un spot** et aperçu sur la carte | L'**indice de pollution** du spot (valeur sur 3, niveau en mots, rang, nombre de sessions, badge « corrigé ») et le lien **« Peut-on faire confiance à ce résultat ? »** |
+| **Nouvelle page « Indice pollution »** (menu) | Le classement et la carte des spots, puis, à la demande, le contrôle : **Preuve**, **Anomalies** (avant / après, décision avec motif), **Historique** signé, **Rejouer** une incohérence, **Mode mystère** |
+
+![La fiche spot de Neptune avec son indice et la question](docs/captures/16-neptune-fiche-spot.png)
+
+![La page « Indice pollution » de Neptune : classement et carte](docs/captures/17-neptune-indice.png)
+
+![Un doublon rejoué : avant / après et décision, dans Neptune](docs/captures/18-neptune-anomalie.png)
+
+![L'historique signé dans Neptune, vérifié intact](docs/captures/19-neptune-historique.png)
+
+Tout le monde voit l'indice ; il faut être connecté pour lancer le contrôle ; seuls les **modérateurs** (rôle
+`moderator` ou `super_admin`, qui existe déjà dans Neptune) peuvent décider. Le serveur le vérifie aussi.
+
+### 6.2 Ce qui a été ajouté au backend (`neptune-be`)
+
+| Point d'accès | Rôle |
+|---|---|
+| `GET /v1/data-detective/pollution-index` | Le résultat affiché : le classement des spots (public) |
+| `POST /v1/data-detective/checks` | Le contrôle : 4 règles, preuve, avant / après ; cas rejoués **en mémoire** (jamais enregistrés) |
+| `POST /v1/data-detective/decisions` | La décision (modérateurs) : accepter ou laisser à vérifier, avec un motif |
+| `GET /v1/data-detective/decisions` | L'historique et la vérification de la chaîne de signatures |
+
+- **Une seule formule**, en code pur et testé (`src/domain/services/pollutionIndex.ts`), pour le classement
+  affiché, l'avant / après du contrôle et celui de la décision.
+- **Les mêmes règles** que notre module (doublon, valeur manquante, valeur impossible : certaines ; doublon
+  probable : soupçon).
+- **Les cas rejoués ne touchent jamais la base** : ils sont ajoutés à une copie des données, le temps d'une
+  requête. Une décision sur un cas rejoué est enregistrée (marquée « cas rejoué ») sans modifier aucune donnée.
+- **Une décision n'est prise qu'une fois** : le serveur redétecte l'anomalie, prend un verrou, et ne change le
+  statut que si la session est encore « comptée ». Trois décisions envoyées en même temps : une acceptée, deux
+  refusées (409).
+- **Historique signé** (HMAC-SHA256, clé `DATA_DECISION_SECRET` connue du serveur seulement), avec l'empreinte
+  des données. Une ligne modifiée directement dans la base est détectée et montrée.
+- **Migration Prisma additive** (`20261204120000_data_quality`) : une colonne `quality_status` sur
+  `surf_sessions` (valeur par défaut `included`) et une table `data_quality_decisions`. Rien n'est supprimé ni
+  renommé. Une session n'est jamais effacée : elle change de statut.
+- **Vie privée** : les surfeurs apparaissent sous un pseudonyme (S1, S2…), les auteurs des décisions par leur
+  nom affiché seulement.
+- Documentation OpenAPI, page `docs/features/data-detective.md`, ligne de CHANGELOG, et un script de démo
+  `npm run db:seed-data-detective` (données valides seulement ; `-- --reset` efface les décisions de démo).
+
+À noter : l'API de Neptune refuse déjà à la saisie les valeurs manquantes ou impossibles. Le contrôle protège
+donc surtout contre les **doublons**, que l'API ne peut pas bloquer, et contre les données arrivées par un autre
+chemin (import, SQL direct, ancienne version). C'est pour cela que la démo rejoue ces cas au lieu de les écrire.
+
+### 6.3 Vérifié
+
+| Dépôt | Vérification complète de l'équipe (`npm run verify`) |
+|---|---|
+| `neptune-be` | lint, règles de l'équipe, docs, typage, **104 tests** (dont 16 nouveaux) : tout passe |
+| `neptune-fe` | lint (ESLint, oxlint, stylelint), règles, docs, typage, **178 tests** (dont 6 nouveaux), build : tout passe |
+
+Parcours vérifié en vrai, sur une base PostgreSQL séparée (`neptune_dev`) : connexion modérateur, contrôle,
+rejeu, décision, historique, falsification détectée puis restaurée, décisions simultanées.
+
+### 6.4 Lancer Neptune avec l'intégration (en local)
+
+```bash
+# Backend (neptune-be, branche feature/020-data-detective) : .env avec DATABASE_URL et JWT_ACCESS_SECRET
+npm ci && npm run db:deploy && npm run db:seed-spots && npm run db:seed-dev && npm run db:seed-data-detective
+npm run dev                      # http://localhost:4000
+# Frontend (neptune-fe, même branche)
+npm ci && npm run dev            # http://localhost:3000 -> menu « Indice pollution »
+```
+
+Connexion : `moderator@neptune.local`, mot de passe `neptune-dev-password` (comptes de développement de Neptune).
+
+### 6.5 Et le module autonome de ce dépôt ?
+
+Il reste la **version de démonstration complète** (avec « Essayez vous-même » et la requête SQL affichée) sur
+une copie du schéma de Neptune : mêmes tables, mêmes règles, même formule. Ce que nous avons repris de Neptune :
 
 | Ce que nous avons repris de Neptune | D'où |
 |---|---|
@@ -496,20 +578,7 @@ Le module ne tourne pas sur des données inventées pour l'occasion : il tourne 
 | Les limites de validation d'une session (durée 1 à 720 min, niveau « aucune » sans type) | L'entité `src/domain/entities/SurfSession.ts` |
 | Le rôle de modération (`review_status`) : les sessions rejetées ne comptent pas | Le schéma de `surf_sessions` |
 
-Les données de départ sont **propres** : 4 surfeurs fictifs (adresses `@exemple.test`, aucune connexion
-possible) et 18 sessions cohérentes avec la validation de Neptune. Aucune anomalie n'est stockée dans la base :
-elles ne sont que rejouées.
-
-Nos ajouts sont **uniquement additifs** ([db/migration-detective.sql](db/migration-detective.sql)) : deux
-colonnes (`statut`, `origine`), une vue en lecture (`detective_sessions`) et la table de l'historique
-(`detective_decisions`). Aucune colonne existante de Neptune n'est modifiée.
-
-**Ce qui reste à faire** pour l'intégrer dans le dépôt Neptune lui-même (TypeScript, Clean Architecture,
-Prisma) : porter la migration en migration Prisma additive, la fonction de calcul en *use case*, les routes du
-module avec leurs tests, et poser le bouton dans l'interface `rt-fe`. La logique et le SQL restent les mêmes.
-Le plan détaillé est dans [CHECKLIST-JURY.md](CHECKLIST-JURY.md), section 4.
-
----
+Ses ajouts sont aussi **uniquement additifs** ([db/migration-detective.sql](db/migration-detective.sql)).
 
 ## 7. Architecture du code
 
@@ -681,6 +750,11 @@ Pour repartir de zéro en quelques secondes : `psql -U postgres -f db/setup.sql`
 **C'est vraiment la base de Neptune ?**
 Oui. Le schéma est copié de leurs migrations sans modification, et les 42 spots viennent de leur fichier de
 données. Nos ajouts sont tous additifs.
+
+**C'est vraiment intégré dans Neptune ?**
+Oui. Le code est dans les dépôts `neptune-be` et `neptune-fe`, sur une branche `feature/020-data-detective`,
+avec une migration Prisma additive, leurs tests et leur vérification complète au vert (104 et 178 tests). Rien
+n'a été poussé : c'est à l'équipe d'ouvrir la *pull request*.
 
 **Vous avez mis de fausses données dans la base pour la démo ?**
 Non. Un cas rejoué n'existe que dans une transaction annulée. La base garde ses 18 sessions ; seules les
