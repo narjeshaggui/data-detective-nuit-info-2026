@@ -18,10 +18,7 @@ export default function OutilsDemo({ detective, spots = [] }) {
   }
 
   return (
-    <div className="outils-demo" role="group" aria-labelledby="titre-demo">
-      <span id="titre-demo" className="outils-demo-titre">
-        Mode démo
-      </span>
+    <div className="outils-demo" role="group" aria-label="Mode démo">
       <label htmlFor="type-injection" className="sr-only">
         Type de cas à simuler
       </label>

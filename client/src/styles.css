@@ -71,8 +71,9 @@ button { font: inherit; color: inherit; }
 
 /* ---------- En-tête ---------- */
 .entete {
-  background: var(--marine);
-  color: #fff;
+  background: #fff;
+  color: #0b1f33;
+  border-bottom: 1px solid #d9e2ec;
   padding-top: env(safe-area-inset-top, 0px);
 }
 .entete-contenu {
@@ -83,7 +84,7 @@ button { font: inherit; color: inherit; }
   flex-wrap: wrap;
   gap: 1rem;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
 }
 .marque { display: flex; align-items: center; gap: 0.85rem; }
 .marque-logo { width: 40px; height: 40px; flex: none; }
@@ -651,9 +652,9 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
   align-items: center;
   gap: 0.4rem;
   padding: 0.3rem 0.35rem 0.3rem 0.75rem;
-  border: 1px dashed rgb(255 255 255 / 0.28);
+  border: 1px solid #d9e2ec;
   border-radius: 999px;
-  background: rgb(255 255 255 / 0.04);
+  background: #f4f7fb;
 }
 .outils-demo-titre {
   font-size: 0.68rem;
@@ -668,9 +669,9 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
   font-size: 0.82rem;
   padding: 0.3rem 0.5rem;
   border-radius: 999px;
-  border: 1px solid rgb(255 255 255 / 0.22);
-  background: rgb(255 255 255 / 0.06);
-  color: #e6edf3;
+  border: 1px solid #d9e2ec;
+  background: #fff;
+  color: #0b1f33;
   cursor: pointer;
 }
 .outils-demo select option { color: #14212e; background: #fff; }
@@ -681,17 +682,17 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
   padding: 0.3rem 0.8rem;
   border-radius: 999px;
   border: 1px solid transparent;
-  background: #6d4fd6;
+  background: #0a6e7a;
   color: #fff;
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.15s;
 }
-.bouton-demo:hover:not(:disabled) { background: #5b3cc4; }
+.bouton-demo:hover:not(:disabled) { background: #08575f; }
 .bouton-demo:disabled { opacity: 0.5; cursor: progress; }
-.bouton-demo-discret { background: transparent; color: #b9cad8; }
-.bouton-demo-discret:hover:not(:disabled) { background: rgb(255 255 255 / 0.08); color: #fff; }
-.outils-demo-separateur { width: 1px; height: 1.1rem; background: rgb(255 255 255 / 0.2); }
+.bouton-demo-discret { background: transparent; color: #4a6178; }
+.bouton-demo-discret:hover:not(:disabled) { background: #e3f4f5; color: #0a6e7a; }
+.outils-demo-separateur { width: 1px; height: 1.1rem; background: #d9e2ec; }
 .outils-demo { position: relative; }
 
 /* « Essayez vous-même » : petit formulaire sous la pastille Mode démo */
@@ -706,7 +707,7 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
   padding: 1rem;
   border-radius: var(--rayon);
   border: 1px solid var(--bord);
-  border-top: 3px solid var(--violet);
+  border-top: 3px solid #0a6e7a;
   background: var(--surface);
   color: var(--texte);
   box-shadow: var(--ombre), 0 12px 32px rgb(0 0 0 / 0.18);
@@ -730,7 +731,7 @@ blockquote { margin: 0.6rem 0; padding: 0.4rem 0.75rem; border-left: 3px solid v
 .essai-types { border: 0; padding: 0; margin: 0.3rem 0 0; display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; }
 .essai-types legend { padding: 0; margin-bottom: 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--texte-2); }
 .essai-types label { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 500; }
-.essai-panneau .essai-types input { width: auto; padding: 0; accent-color: var(--violet); }
+.essai-panneau .essai-types input { width: auto; padding: 0; accent-color: #0a6e7a; }
 .essai-ligne { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-top: 0.2rem; }
 .essai-ligne > div { display: grid; gap: 0.35rem; }
 .essai-erreur { font-size: 0.82rem; color: var(--danger); font-weight: 600; }

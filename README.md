@@ -21,8 +21,9 @@ humain décider. Chaque décision est signée et reste consultable.
 
 > **Le système détecte et explique. L'humain décide. Tout est enregistré.**
 
-Le contrôle est **intégré dans Neptune** (backend et interface), sur chaque indice affiché : fiche d'un spot,
-aperçu sur la carte et nouvelle page « Indice pollution ». Voir [section 6](#6-intégration-au-projet-national-neptune).
+L'application est **intégrée dans Neptune** : elle s'affiche telle quelle dans la page « Indice pollution » du
+site, et elle lit **la base de données de Neptune** (ses spots, ses surfeurs, ses sessions). Les décisions prises
+ici sont visibles par Neptune, et inversement. Voir [section 6](#6-intégration-au-projet-national-neptune).
 
 ---
 
@@ -80,7 +81,7 @@ l'endroit où le jury peut la voir.
 | Accepter la correction ou laisser la donnée à vérifier | Deux boutons sur chaque anomalie | [4.7](#47-décider) |
 | Le choix et le motif restent consultables | Onglet **Historique**, signé et vérifiable | [4.8](#48-retrouver-le-choix-et-le-motif--lhistorique) |
 | Un seul résultat et un seul contrôle suffisent | Un résultat (l'indice des spots), un bouton | [4.2](#42-vérifier-ce-résultat) |
-| Intégration au projet national | **Dans Neptune lui-même** : fiche spot, carte, page « Indice pollution », API et base (branches `feature/020-data-detective`) | [6](#6-intégration-au-projet-national-neptune) |
+| Intégration au projet national | **Dans Neptune** : l'application s'affiche dans la page « Indice pollution », lit la base de Neptune et synchronise ses décisions avec elle (branches `feature/020-data-detective`) | [6](#6-intégration-au-projet-national-neptune) |
 
 Le détail critère par critère, avec l'état de chaque point, est dans [CHECKLIST-JURY.md](CHECKLIST-JURY.md).
 
@@ -99,9 +100,35 @@ Le détail critère par critère, avec l'état de chaque point, est dans [CHECKL
 Une connexion internet n'est utile que pour le fond détaillé de la carte ; sans elle, un fond simplifié prend
 le relais (voir [5.6](#56-la-carte)).
 
-### Étape 1 : créer la base
+### Étape 1 : choisir la base
 
-Depuis le dossier du projet :
+Deux possibilités :
+
+- **A. La base de Neptune (ce que demande le défi, et la version intégrée).** Voir l'encadré ci-dessous.
+- **B. Une base de démonstration autonome**, `pollution`, avec des données de départ connues : pratique pour
+  rejouer la démo sans Neptune. C'est la suite de cette étape.
+
+> **A. Brancher l'application sur la base de Neptune**
+>
+> 1. Dans `neptune-be` (branche `feature/020-data-detective`), appliquer d'abord les migrations de Neptune :
+>    `npm run db:deploy`. Elles ajoutent notamment la colonne `quality_status` utilisée par la synchronisation.
+> 2. Puis, depuis ce dossier, ajouter nos objets (uniquement additifs, relançables sans risque) :
+>    ```powershell
+>    psql -U postgres -d neptune_dev -f db/resultat-indice.sql
+>    psql -U postgres -d neptune_dev -f db/migration-detective.sql
+>    ```
+> 3. Dans `server/.env`, mettre `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` et `PGDATABASE` de la base de Neptune
+>    (`neptune_dev` en local).
+> 4. Lancer les tests sur la base de démonstration plutôt que sur celle de Neptune, pour n'y laisser aucune
+>    trace : `$env:PGDATABASE="pollution"; npm test`.
+>
+> ⚠️ **Avertissement pour l'équipe Neptune.** Nos ajouts (colonnes `statut` et `origine`, vue, table
+> `detective_decisions`, fonction, déclencheur) ne sont **pas déclarés dans le schéma Prisma** de Neptune. Si
+> quelqu'un lance `prisma migrate dev` sur cette base, Prisma détecte une différence (*drift*) et **propose de
+> réinitialiser la base, ce qui efface toutes les données**. Il faut répondre non. Pour appliquer les
+> migrations de Neptune, utiliser `npm run db:deploy` (`prisma migrate deploy`), qui ne réinitialise jamais.
+
+**B. Base de démonstration autonome.** Depuis le dossier du projet :
 
 ```powershell
 psql -U postgres -f db/setup.sql
@@ -151,7 +178,22 @@ rien d'autre à configurer.
 
 ### Étape 4 : vérifier que tout marche
 
-La page doit afficher ce classement (c'est aussi ce que `db/setup.sql` affiche à la fin) :
+**Sur la base de Neptune** (données de développement de Neptune : `db:seed-spots`, `db:seed-dev`,
+`db:seed-data-detective`), la page affiche le même classement que l'API de Neptune
+(`GET /v1/data-detective/pollution-index`) :
+
+| Rang | Spot | Indice | Sessions |
+|---|---|---|---|
+| 1 | Les Cavaliers (Anglet) | 2,4 | 5 |
+| 2 | Grande Plage (Biarritz) | 2,0 | 7 |
+| 3 | La Barre (Anglet) | 2,0 | 4 |
+| 4 | La Graviere (Soorts-Hossegor) | 1,3 | 4 |
+| 5 | Cote des Basques (Biarritz) | 1,0 | 4 |
+| 6 | Parlementia (Guethary) | 0,3 | 3 |
+
+Le contrôle y trouve déjà, sans rien rejouer, un **doublon probable** réel à Grande Plage.
+
+**Sur la base de démonstration** (c'est aussi ce que `db/setup.sql` affiche à la fin) :
 
 | Rang | Spot | Indice | Sessions |
 |---|---|---|---|
@@ -168,9 +210,10 @@ La page doit afficher ce classement (c'est aussi ce que `db/setup.sql` affiche �
 | `psql` n'est pas reconnu | PostgreSQL n'est pas dans le PATH | Utiliser le chemin complet (voir étape 1) |
 | L'API s'arrête avec « JOURNAL_SECRET manquant » | `.env` incomplet | Remplir `JOURNAL_SECRET` (étape 2) |
 | La page affiche « Problème : … Vérifiez que le serveur Express (port 3001) et PostgreSQL sont démarrés » | L'API ou la base ne répond pas | Relancer `npm run dev` dans `server`, vérifier `PGPASSWORD` |
-| Pas de pastille « Mode démo » dans l'en-tête | `DEMO_MODE` n'est pas `true` | Mettre `DEMO_MODE=true` dans `.env` et relancer l'API |
+| Pas d'outils de démo (« Rejouer une anomalie »…) dans l'en-tête | `DEMO_MODE` n'est pas `true` | Mettre `DEMO_MODE=true` dans `.env` et relancer l'API |
+| La page « Indice pollution » de Neptune reste vide | L'application (port 5173) n'est pas lancée, ou `VITE_DATA_DETECTIVE_URL` pointe ailleurs | Lancer l'interface (étape 3), vérifier `VITE_DATA_DETECTIVE_URL` dans le `.env` de `neptune-fe` |
 | La carte affiche « Pas de connexion : fond de carte simplifié » | Pas de connexion internet | Normal hors ligne : un fond de secours (côtes simplifiées) remplace les tuiles, les cercles et les valeurs restent justes |
-| Les données de la démo sont « sales » | Une démo précédente | Bouton **Réinitialiser**, ou relancer `db/setup.sql` |
+| Les données de la démo sont « sales » | Une démo précédente | Bouton **Réinitialiser**, ou relancer `db/setup.sql` (base de démonstration seulement). Sur la base de Neptune, **Réinitialiser** remet toutes les sessions au statut « comptée » (`quality_status = included`) et vide notre historique `detective_decisions` ; il n'efface aucune session. |
 
 ---
 
@@ -489,30 +532,40 @@ Nous sommes honnêtes sur la limite : la falsification est **détectée, pas emp
 
 ## 6. Intégration au projet national Neptune
 
-Le contrôle est **intégré dans Neptune lui-même** : dans son backend (`neptune-be`) et dans son interface
-(`neptune-fe`), en respectant leur architecture, leurs tests et leurs règles de code. Le travail est sur une
-branche locale `feature/020-data-detective` dans chacun des deux dépôts (rien n'a été poussé sur GitHub :
-c'est à l'équipe de l'ouvrir en *pull request*).
+L'intégration se fait à trois niveaux :
+
+1. **L'écran.** Notre application s'affiche **telle quelle** dans la page « Indice pollution » du site Neptune
+   (menu principal), dans un cadre (`<iframe>`). Rien n'est redessiné : ce sont les mêmes écrans, les mêmes
+   outils de démo, aux couleurs du site.
+2. **Les données.** L'application lit **la base PostgreSQL de Neptune** : ses tables `spots`, `users` et
+   `surf_sessions`, telles qu'elles sont. Le classement affiché est identique à celui de l'API de Neptune.
+3. **Les décisions.** Un déclencheur garde notre statut et celui de Neptune **synchronisés dans les deux sens**
+   (voir [8](#8-base-de-données)) : une session écartée ici est exclue pour Neptune, et inversement.
+
+Côté Neptune, le travail est sur une branche locale `feature/020-data-detective` dans chacun des deux dépôts
+(`neptune-be`, `neptune-fe`). Rien n'a été poussé sur leur GitHub : c'est à l'équipe de l'ouvrir en
+*pull request*.
 
 ### 6.1 Ce que voit un utilisateur de Neptune
 
 | Où dans Neptune | Ce qui apparaît |
 |---|---|
-| **Fiche d'un spot** et aperçu sur la carte | L'**indice de pollution** du spot (valeur sur 3, niveau en mots, rang, nombre de sessions, badge « corrigé ») et le lien **« Peut-on faire confiance à ce résultat ? »** |
-| **Nouvelle page « Indice pollution »** (menu) | Le classement et la carte des spots, puis, à la demande, le contrôle : **Preuve**, **Anomalies** (avant / après, décision avec motif), **Historique** signé, **Rejouer** une incohérence, **Mode mystère** |
+| **Page « Indice pollution »** (menu) | Notre application complète : classement, carte, **Vérifier ce résultat** (Preuve, Anomalies, Avant / après, Historique signé), outils de démo (**Rejouer une anomalie**, **Essayez vous-même**, **Réinitialiser**) |
+| **Fiche d'un spot** et aperçu sur la carte | L'**indice de pollution** du spot (calculé par l'API de Neptune avec la même formule) et le lien **« Peut-on faire confiance à ce résultat ? »**, qui ouvre la page « Indice pollution » |
+
+![La page « Indice pollution » de Neptune, avec notre application intégrée](docs/captures/17-neptune-indice.png)
+
+![Un doublon rejoué dans Neptune : anomalie, explication et avant / après](docs/captures/18-neptune-anomalie.png)
 
 ![La fiche spot de Neptune avec son indice et la question](docs/captures/16-neptune-fiche-spot.png)
 
-![La page « Indice pollution » de Neptune : classement et carte](docs/captures/17-neptune-indice.png)
-
-![Un doublon rejoué : avant / après et décision, dans Neptune](docs/captures/18-neptune-anomalie.png)
-
-![L'historique signé dans Neptune, vérifié intact](docs/captures/19-neptune-historique.png)
-
-Tout le monde voit l'indice ; il faut être connecté pour lancer le contrôle ; seuls les **modérateurs** (rôle
-`moderator` ou `super_admin`, qui existe déjà dans Neptune) peuvent décider. Le serveur le vérifie aussi.
+L'adresse de l'application intégrée se règle dans `neptune-fe` avec `VITE_DATA_DETECTIVE_URL` (par défaut
+`http://localhost:5173`).
 
 ### 6.2 Ce qui a été ajouté au backend (`neptune-be`)
+
+Ces points d'accès donnent à Neptune son propre indice (fiche spot) et le statut `quality_status` que notre
+application synchronise. Ils restent disponibles pour une future interface native.
 
 | Point d'accès | Rôle |
 |---|---|
@@ -548,11 +601,13 @@ chemin (import, SQL direct, ancienne version). C'est pour cela que la démo rejo
 
 | Dépôt | Vérification complète de l'équipe (`npm run verify`) |
 |---|---|
-| `neptune-be` | lint, règles de l'équipe, docs, typage, **104 tests** (dont 16 nouveaux) : tout passe |
-| `neptune-fe` | lint (ESLint, oxlint, stylelint), règles, docs, typage, **178 tests** (dont 6 nouveaux), build : tout passe |
+| `neptune-be` | lint, règles de l'équipe, docs, typage, **106 tests** : tout passe |
+| `neptune-fe` | lint (ESLint, oxlint, stylelint), règles, docs, typage, **169 tests**, build : tout passe |
 
-Parcours vérifié en vrai, sur une base PostgreSQL séparée (`neptune_dev`) : connexion modérateur, contrôle,
-rejeu, décision, historique, falsification détectée puis restaurée, décisions simultanées.
+Parcours vérifié en vrai, dans un navigateur, sur la base de développement de Neptune (`neptune_dev`) : la page
+« Indice pollution » affiche notre application, son classement est identique à celui de l'API de Neptune, le
+contrôle se lance, un doublon rejoué est détecté sans rien écrire dans la base (27 sessions avant et après),
+aucune erreur dans la console. La synchronisation des statuts a été testée dans les deux sens.
 
 ### 6.4 Lancer Neptune avec l'intégration (en local)
 
@@ -562,14 +617,23 @@ npm ci && npm run db:deploy && npm run db:seed-spots && npm run db:seed-dev && n
 npm run dev                      # http://localhost:4000
 # Frontend (neptune-fe, même branche)
 npm ci && npm run dev            # http://localhost:3000 -> menu « Indice pollution »
+# Notre application (ce dépôt), branchée sur la même base : voir 3, étape 1, option A
+cd server && npm run dev         # API, http://localhost:3001
+cd client && npm run dev         # écran, http://localhost:5173 (affiché dans Neptune)
 ```
 
-Connexion : `moderator@neptune.local`, mot de passe `neptune-dev-password` (comptes de développement de Neptune).
+La page « Indice pollution » est publique. Connexion à Neptune (pour les autres pages) : `moderator@neptune.local`,
+mot de passe `neptune-dev-password` (comptes de développement de Neptune, jamais utilisés en production).
 
-### 6.5 Et le module autonome de ce dépôt ?
+> **Déploiement Docker de Neptune.** Sa configuration nginx (`docker/nginx/security-headers.conf`) interdit
+> aujourd'hui tout cadre (`default-src 'self'`). Pour afficher l'application dans ce déploiement, l'équipe doit
+> y ajouter l'adresse de l'application dans `frame-src` (par exemple `frame-src 'self' https://…`).
 
-Il reste la **version de démonstration complète** (avec « Essayez vous-même » et la requête SQL affichée) sur
-une copie du schéma de Neptune : mêmes tables, mêmes règles, même formule. Ce que nous avons repris de Neptune :
+### 6.5 Et la base de démonstration autonome ?
+
+Pour rejouer la démo sans Neptune, `db/setup.sql` crée une base `pollution` avec une **copie exacte** du
+schéma de Neptune : mêmes tables, mêmes règles, même formule. L'application fonctionne de la même façon sur
+les deux bases. Ce que nous avons repris de Neptune :
 
 | Ce que nous avons repris de Neptune | D'où |
 |---|---|
@@ -638,6 +702,23 @@ décision dans la base, pour montrer que l'historique le détecte.
 | `surf_sessions.origine` | `reelle` (par défaut) ; `simulation` n'existe que dans la transaction annulée d'un cas rejoué |
 | Vue `detective_sessions` | Ce que lit le contrôle : spot, surfeur, score, heure locale, niveau et types en clair |
 | Table `detective_decisions` | L'historique : décision, motif, auteur, avant / après, référence, `simulation`, signatures, empreinte |
+| Déclencheur `detective_sync_statut` | Seulement si la colonne `quality_status` de Neptune existe : garde `statut` et `quality_status` alignés |
+
+**Synchronisation avec Neptune.** Sur la base de Neptune, le déclencheur traduit chaque changement de statut,
+dans les deux sens, au moment de l'écriture :
+
+| Notre `statut` | `quality_status` de Neptune | Sens |
+|---|---|---|
+| `valide` | `included` | La session compte dans l'indice |
+| `ignoree` | `excluded` | Correction acceptée : la session ne compte plus |
+| `a_verifier` | `to_review` | Laissée à vérifier par un humain |
+
+À l'installation, notre statut est d'abord aligné sur celui de Neptune. Sur la base de démonstration, qui n'a
+pas `quality_status`, le déclencheur n'est pas créé.
+
+**Avertissement Prisma.** Ces ajouts ne sont pas dans le `schema.prisma` de Neptune : ne jamais lancer
+`prisma migrate dev` sur une base qui les contient (Prisma proposerait de la réinitialiser). Utiliser
+`npm run db:deploy`. Voir [3, étape 1](#3-démarrer-le-projet).
 
 ---
 
@@ -667,7 +748,7 @@ Codes d'erreur : **400** demande invalide, **404** mode démo désactivé, **409
 
 | Variable | Rôle |
 |---|---|
-| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | Connexion à PostgreSQL (`PGDATABASE=pollution`) |
+| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | Connexion à PostgreSQL : la base de Neptune (`neptune_dev` en local) ou la base de démonstration `pollution` |
 | `PORT` | Port de l'API (3001) |
 | `JOURNAL_SECRET` | La clé qui signe l'historique |
 | `DEMO_MODE` | `true` pour les outils de démo, jamais en production |
@@ -748,17 +829,20 @@ Pour repartir de zéro en quelques secondes : `psql -U postgres -f db/setup.sql`
 ## 14. Questions que le jury pourrait poser
 
 **C'est vraiment la base de Neptune ?**
-Oui. Le schéma est copié de leurs migrations sans modification, et les 42 spots viennent de leur fichier de
-données. Nos ajouts sont tous additifs.
+Oui. L'application lit directement la base PostgreSQL de Neptune : ses spots, ses surfeurs et ses sessions,
+dans leurs tables d'origine. Le classement affiché est identique à celui que calcule l'API de Neptune. Nos
+ajouts sont tous additifs, et le statut de chaque session est synchronisé avec le `quality_status` de Neptune.
+(La base de démonstration autonome, elle, est une copie exacte du schéma de Neptune.)
 
 **C'est vraiment intégré dans Neptune ?**
-Oui. Le code est dans les dépôts `neptune-be` et `neptune-fe`, sur une branche `feature/020-data-detective`,
-avec une migration Prisma additive, leurs tests et leur vérification complète au vert (104 et 178 tests). Rien
-n'a été poussé : c'est à l'équipe d'ouvrir la *pull request*.
+Oui. L'application s'affiche dans la page « Indice pollution » du site Neptune et utilise sa base. Côté Neptune,
+le code est dans `neptune-be` et `neptune-fe`, sur une branche `feature/020-data-detective`, avec une migration
+Prisma additive et leur vérification complète au vert (106 et 169 tests). Rien n'a été poussé sur leurs dépôts :
+c'est à l'équipe d'ouvrir la *pull request*.
 
 **Vous avez mis de fausses données dans la base pour la démo ?**
-Non. Un cas rejoué n'existe que dans une transaction annulée. La base garde ses 18 sessions ; seules les
-décisions humaines sont enregistrées.
+Non. Un cas rejoué n'existe que dans une transaction annulée. La base garde ses sessions (27 sur la base de
+Neptune, 18 sur la base de démonstration) ; seules les décisions humaines sont enregistrées.
 
 **Pourquoi ces règles ?**
 Ce sont les trois problèmes cités par l'énoncé : donnée manquante, incohérente, en double. Leurs limites sont

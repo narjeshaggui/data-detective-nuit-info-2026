@@ -13,7 +13,7 @@ Légende : ✅ fait et vérifié · ⚠️ partiel · ❌ pas fait
 
 | # | Exigence de l'énoncé | État | Où / preuve |
 |---|---|---|---|
-| E1 | Intégrer le contrôle **à l'application du sujet national** | ✅ | **Dans Neptune lui-même** : backend `neptune-be` (domaine, use cases, repository Prisma, routes `/v1/data-detective/*`, migration additive, OpenAPI, tests) et interface `neptune-fe` (carte d'indice sur la fiche spot et l'aperçu de la carte, page « Indice pollution » avec Preuve, Anomalies, Historique, Rejouer, Mode mystère). Voir §4. |
+| E1 | Intégrer le contrôle **à l'application du sujet national** | ✅ | **Dans Neptune** : notre application s'affiche telle quelle dans la page « Indice pollution » du site (`neptune-fe`), lit **la base de Neptune**, et son statut est synchronisé avec le `quality_status` de Neptune (déclencheur). Backend `neptune-be` : indice, contrôle, décisions, migration additive, OpenAPI, tests. Voir §4. |
 | E2 | Choisir un **résultat déjà affiché** | ✅ | **Indice de pollution des spots**, calculé sur `surf_sessions`, désormais affiché par Neptune sur chaque fiche spot, dans l'aperçu de la carte et dans un classement ; le lien « Peut-on faire confiance à ce résultat ? » est à côté de chaque indice. |
 | E3 | Expliquer d'où vient le résultat : **données sources ou règle de calcul** | ✅ | Onglet **Preuve** : règle en clair, calcul pas à pas `(3 + 2 + 1 + 0) = 6 ÷ 4 = 1,5`, requête SQL réellement exécutée, sessions sources, survol d'un nombre → session source allumée. |
 | E4 | Montrer ce qui change si une donnée est **manquante, incohérente ou en double** | ✅ | 3 règles certaines sur les vraies colonnes (doublon, types manquants, date/durée impossible) + 1 soupçon (doublon probable). |
@@ -28,7 +28,7 @@ Légende : ✅ fait et vérifié · ⚠️ partiel · ❌ pas fait
 
 | Critère du jury | État | Commentaire |
 |---|---|---|
-| **Intégration au projet national** | ✅ | Code dans les dépôts Neptune, dans leur architecture et leurs règles ; `npm run verify` de l'équipe au vert (backend 104 tests, frontend 178 tests + build). Parcours vérifié sur les vrais serveurs (§4). |
+| **Intégration au projet national** | ✅ | Application affichée dans Neptune et branchée sur sa base ; code dans les dépôts Neptune, dans leur architecture et leurs règles ; `npm run verify` de l'équipe au vert (backend 106 tests, frontend 169 tests + build). Parcours vérifié dans le navigateur sur les vrais serveurs (§4). |
 | **Clarté de la preuve** | ✅ | Règle, calcul, requête exécutée, sessions sources, phrase « pourquoi », lien calcul ↔ données, limites affichées. |
 | **Justesse de l'effet montré** | ✅ | Une seule fonction de calcul (`resultat.js`) et une seule définition du score (`score_pollution`) pour l'affiché ET le corrigé. Prouvé par test automatique. |
 | **Décision utilisateur et traçabilité** | ✅ | Historique signé HMAC-SHA256, numéro de séquence unique, empreinte des données, falsification détectée, décisions simultanées sans fourche. |
@@ -57,7 +57,7 @@ Neptune est en **TypeScript strict, Clean Architecture, Prisma, OpenAPI, Jest / 
 **porté** dans ce cadre (mêmes règles, même formule), sans contourner aucune de leurs règles (ESLint de
 frontières, politique de code, tokens CSS, i18n fr / en).
 
-**Backend `neptune-be`** (commit `acce260`)
+**Backend `neptune-be`** (commits `67ad389`, `bce7926`)
 
 1. **Migration Prisma additive** `20261204120000_data_quality` : colonne `surf_sessions.quality_status`
    (`included` par défaut) et table `data_quality_decisions`. Rien de supprimé ni renommé.
@@ -71,17 +71,23 @@ frontières, politique de code, tokens CSS, i18n fr / en).
    `DATA_DECISION_SECRET` (obligatoire en production, jamais dans la base ni dans git).
 6. OpenAPI, `docs/features/data-detective.md`, CHANGELOG, script de démo `npm run db:seed-data-detective`.
 
-**Interface `neptune-fe`** (commit `d33f1e4`)
+**Interface `neptune-fe`** (commits `761417b`, `c4efb0e`)
 
-1. **Carte d'indice** (valeur, niveau, rang, badge « corrigé ») sur la **fiche spot** et dans l'**aperçu de la
-   carte**, avec le lien « Peut-on faire confiance à ce résultat ? ».
-2. **Page « Indice pollution »** (menu) : classement, carte, puis le contrôle : **Preuve**, **Anomalies**
-   (avant / après, décision avec motif), **Historique** signé et vérifié, **Rejouer**, **Mode mystère**.
-3. Textes en français et en anglais, tests Vitest (MSW).
+1. **Page « Indice pollution »** (menu) : notre application complète, **telle quelle**, dans un cadre
+   (`VITE_DATA_DETECTIVE_URL`, par défaut `http://localhost:5173`) : classement, carte, Preuve, Anomalies,
+   Avant / après, Historique signé, Rejouer une anomalie, Essayez vous-même, Réinitialiser.
+2. **Carte d'indice** (valeur, niveau, rang) sur la **fiche spot** et dans l'**aperçu de la carte**, avec le
+   lien « Peut-on faire confiance à ce résultat ? » vers cette page.
+3. Textes en français et en anglais, tests Vitest.
+
+**Base de données** : notre application lit la base de Neptune (`neptune_dev` en local). Ses ajouts
+(`db/resultat-indice.sql`, `db/migration-detective.sql`) sont additifs ; un déclencheur synchronise
+`statut` ↔ `quality_status` dans les deux sens (`valide`↔`included`, `ignoree`↔`excluded`,
+`a_verifier`↔`to_review`). Classement identique à celui de l'API de Neptune.
 
 **Vérifié en vrai** sur une base séparée `neptune_dev` : connexion modérateur, contrôle, rejeu, refus d'un
 soupçon (422), décision, historique, falsification détectée puis restaurée, décisions simultanées ; parcours
-navigateur sans erreur console. Captures : `docs/captures/16` à `19`.
+navigateur sans erreur console. Captures : `docs/captures/16` à `18`.
 
 ## 5. Conformité à ce qu'on s'était fixé (brief de l'équipe + nos règles)
 
@@ -101,8 +107,8 @@ navigateur sans erreur console. Captures : `docs/captures/16` à `19`.
 | Cas rejoués jamais enregistrés dans la base ; seules les décisions (choix + motif) le sont | ✅ |
 | Carte des spots : mêmes valeurs que la liste, cercle = indice (pas une zone). Une dépendance ajoutée (Leaflet), choix validé ; fond OpenStreetMap, la carte reste utilisable sans connexion | ✅ |
 | Interface en français | ✅ |
-| Base de données du projet national | ✅ |
-| Code dans les dépôts Neptune (`neptune-be`, `neptune-fe`) + lien à côté de chaque indice | ✅ (§4) |
+| Base de données du projet national : l'application lit la base de Neptune | ✅ |
+| Application affichée dans Neptune + code dans ses dépôts (`neptune-be`, `neptune-fe`) | ✅ (§4) |
 
 ## 6. Ce qu'il faut de l'équipe pour finir
 
@@ -110,3 +116,10 @@ navigateur sans erreur console. Captures : `docs/captures/16` à `19`.
    *pull requests* vers `dev`. Le numéro `020` est provisoire : le remplacer par le vrai numéro de tâche.
 2. **Définir `DATA_DECISION_SECRET`** (32 caractères ou plus) dans la configuration de production.
 3. **Confirmer** que les sessions `rejected` par la modération sont exclues de l'indice (c'est le choix actuel).
+4. **Base en ligne** : donner (en privé, jamais dans un message public) l'adresse de connexion de la base de
+   Neptune en ligne et l'accord d'y ajouter nos objets ; y déployer d'abord les migrations de la branche
+   (`npm run db:deploy`), puis nos deux fichiers SQL.
+5. ⚠️ **Ne jamais lancer `prisma migrate dev`** sur cette base : nos ajouts ne sont pas dans `schema.prisma`,
+   Prisma proposerait de la réinitialiser (perte des données). Utiliser `npm run db:deploy`.
+6. **Docker / nginx** : ajouter l'adresse de l'application dans `frame-src` de
+   `docker/nginx/security-headers.conf`, sinon le cadre de la page « Indice pollution » reste bloqué.

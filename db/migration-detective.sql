@@ -67,3 +67,43 @@ CREATE TABLE IF NOT EXISTS detective_decisions (
     hash            CHAR(64)     NOT NULL,
     empreinte_donnees CHAR(64)              -- SHA-256 des sessions « id:score » au moment de la décision
 );
+
+-- ---------------------------------------------------------------------
+-- Synchronisation avec le statut de Neptune (surf_sessions.quality_status), s'il existe.
+-- Neptune l'ajoute avec sa migration Prisma « data_quality » (branche feature/020-data-detective).
+-- Une décision prise ici change aussi le statut de Neptune (son indice et ses fiches spot suivent),
+-- et une décision prise dans Neptune se voit ici :
+--   valide <-> included · ignoree <-> excluded · a_verifier <-> to_review
+-- Sans cette colonne (base autonome de ce dépôt), rien n'est créé.
+-- ---------------------------------------------------------------------
+DO $sync$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = current_schema() AND table_name = 'surf_sessions' AND column_name = 'quality_status') THEN
+    CREATE OR REPLACE FUNCTION detective_sync_statut() RETURNS trigger LANGUAGE plpgsql AS $fn$
+    BEGIN
+      IF TG_OP = 'INSERT' THEN
+        -- Une ligne écrite par Neptune garde son statut ; une ligne écrite par le module suit le sien
+        IF NEW.statut <> 'valide' THEN
+          NEW.quality_status := (CASE NEW.statut WHEN 'ignoree' THEN 'excluded' ELSE 'to_review' END)::session_quality_status;
+        ELSE
+          NEW.statut := CASE NEW.quality_status WHEN 'excluded' THEN 'ignoree' WHEN 'to_review' THEN 'a_verifier' ELSE 'valide' END;
+        END IF;
+      ELSIF NEW.statut IS DISTINCT FROM OLD.statut THEN
+        NEW.quality_status := (CASE NEW.statut WHEN 'ignoree' THEN 'excluded' WHEN 'a_verifier' THEN 'to_review' ELSE 'included' END)::session_quality_status;
+      ELSIF NEW.quality_status IS DISTINCT FROM OLD.quality_status THEN
+        NEW.statut := CASE NEW.quality_status WHEN 'excluded' THEN 'ignoree' WHEN 'to_review' THEN 'a_verifier' ELSE 'valide' END;
+      END IF;
+      RETURN NEW;
+    END
+    $fn$;
+    DROP TRIGGER IF EXISTS detective_sync_statut ON surf_sessions;
+    CREATE TRIGGER detective_sync_statut BEFORE INSERT OR UPDATE ON surf_sessions
+      FOR EACH ROW EXECUTE FUNCTION detective_sync_statut();
+    -- Alignement initial : on part du statut de Neptune
+    UPDATE surf_sessions
+       SET statut = CASE quality_status WHEN 'excluded' THEN 'ignoree' WHEN 'to_review' THEN 'a_verifier' ELSE 'valide' END
+     WHERE statut IS DISTINCT FROM CASE quality_status WHEN 'excluded' THEN 'ignoree' WHEN 'to_review' THEN 'a_verifier' ELSE 'valide' END;
+  END IF;
+END
+$sync$;
